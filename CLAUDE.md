@@ -439,14 +439,32 @@ concrete `providers/*` or `datasources/jlc` — only the base protocols.
     `HENDLEY_FUSION_HOST` → `127.0.0.1` if a connect probe answers (native
     Windows/macOS) → the WSL default-gateway IP, only under WSL → `BridgeError`.
   - `live_design.py` — live extraction behind `hendley pcba`:
-    `extract_schematic()` (Part + part-scoped Attribute reads; excludes
+    `extract_schematic()` (Part rows + one `electronics.PartAttribute` read —
+    Fusion 2707.1.23 removed `electronics.Attribute`; `read_part_attributes()`
+    falls back to the old part-scoped read on builds that still have it, and
+    raises when both are refused; excludes
     GND/supply pseudo-parts and the title block), `extract_board()` (probes
     `electronics.Element`, then `ensure_board()` fires `EDIT .brd;` only when
     `electronics.Board` reads empty — a no-op EDIT latches Fusion's script
     channel; `ensure_schematic()` does the same with `EDIT .S1;`, which may
     require an MCP reset after board context),
     joins `electronics.Package` for footprint names), `is_dnp()`, `Placement`,
-    `natural_key()`.
+    `natural_key()`. Both extractors refuse rows that came from a design other
+    than the active one (`check_rows_match_active_design`). `parts_from_rows()`
+    is the one part-building rule for both readers; `extract_design_script()` /
+    `reader_choice()` are the single-script reader, **off by default**
+    (`HENDLEY_FUSION_READER=script`, `hendley pcba --reader script`).
+  - `object_model.py` — **read-only scripts run inside Fusion** (`adsk.electron`,
+    2707.1.23): `active_context()` (which design is active — the wrong-design
+    guard), `read_snapshot()` (the whole design in one script: parts,
+    attributes, library identity, pads, symbols, pin nets, and the board's
+    placements **without leaving the schematic**), `land_geometry()` (the land
+    MEASURED from the library's pads, in mm — Python measures, it never names
+    the package), `read_preflight()` (unrouted connections, DRC/ERC errors,
+    DRC-not-run, unsaved changes — warnings only), `library_lookup()`
+    (Fusion's library index, SELECT only). Object-model coordinates are
+    integers, **320,000 per mm**; everything leaving the module is mm.
+    **Getters only** — `tests/test_object_model.py` scans the script text.
   - `visual.py` — best-effort Refresh-time image evidence with no model call:
     enumerated schematic sheets plus populated-region details, clean board
     export, and dimensioned unresolved placement crops. Fusion dispatch is
@@ -538,7 +556,11 @@ concrete `providers/*` or `datasources/jlc` — only the base protocols.
   term is a miss, never a pass; units are never guessed at; **the
   manufacturer's spelling never decides the answer** — a `φD` part is proven by
   the catalog's `Diameter`; the workings are kept for every part, matched or
-  not), `test_app_draft_rotations.py` (rotations/draft/design-cache/overview
+  not), **`test_object_model.py`** (the single-script reader: its scripts are
+  getters only, the script reader writes the SAME golden CSV bytes from
+  internal units, rows from another open design are refused, measured land,
+  preflight is warn-only, the library lookup quotes the caller's words),
+  `test_app_draft_rotations.py` (rotations/draft/design-cache/overview
   search), `test_queue_discovery.py`
   (deterministic-only auto-discovery), `test_datasources_jlc.py`
   (manufacturer brand-slug parsing, **and that no unprovable column is ever
@@ -798,7 +820,12 @@ part" — jlcsearch is the discovery surface.
 - `pcba` — writes `bom.csv` + `cpl.csv` to `--outdir` (default
   `~/tmp/hendley_output/`), progress to stderr, the stock report to stdout;
   exits nonzero on stock blockers (same gate as `stock`). `--no-verify` skips
-  the JLC check (offline, no credentials). No `--json` flag.
+  the JLC check (offline, no credentials). No `--json` flag. It also prints
+  `preflight warning:` lines to stderr (unrouted connections, unapproved DRC
+  errors, DRC not run since the last change, unsaved changes) — **warnings
+  only**: they change neither the files nor the exit code; relay them.
+  `--no-preflight` skips them. `--reader script` reads through one read-only
+  script and leaves Fusion's active tab alone (off by default).
 - `resolve` — resolution JSON to stdout (or `-o FILE`), escalation report to
   stderr, exit 1 on escalations; `--queue FILE` also writes the approval
   queue. `--provider pcbway` needs no credentials (nothing live-verifiable).
@@ -868,14 +895,30 @@ agents hand-write their own client. **Do not re-derive it or read source — cop
 the complete, verified HTTP recipe (handshake + a Part→Attribute→`LCSC` worked
 example) from `docs/fusion-notes.md` → "Talking to Fusion over HTTP — the full
 recipe".** The JLC `Cxxxx` code is the part's **`LCSC`** attribute (read
-`electronics.Attribute` filtered by `part_object_id`); MPN is `MPN`.
+`electronics.PartAttribute`; on builds before 2707.1.23, `electronics.Attribute`
+filtered by `part_object_id`); MPN is `MPN`.
 
 The one setup requirement is on the Fusion/Windows side: Fusion running with an
 Electronics doc open and its endpoint enabled at **Preferences > General > API >
 Fusion MCP Server** (this Autodesk toggle is the *only* thing called "MCP" — it
 just publishes the HTTP endpoint Hendley then talks to).
 
-⚠️ **Attribute reads are part-scoped, and `object_id`s aren't stable.** Filtering
+⚠️ **Fusion 2707.1.23 removed `electronics.Attribute`.** The read is refused
+(`{"error": "Validation failed … Failed to match against any enum values"}`),
+and until 2026-12-01 Hendley read that refusal as "no rows": every part lost its
+LCSC code with no error anywhere. Read **`electronics.PartAttribute`** instead —
+unscoped, one call for the whole design, each row carrying `part_object_id`.
+`FusionBridge.read()` now raises on a refused read. **A read that comes back
+empty is not proof the data is absent**: check for `error` first.
+
+⚠️ **Two more traps on 2707.1.23** (measured, `docs/fusion-notes.md` → "Fusion
+2707.1.23"): with a **design (`.fprj`) tab active and several designs open, the
+row tool returns ANOTHER design's schematic**, silently (Hendley now refuses
+those rows); and the row tool answers in **mm** while the object model answers
+in **internal units, 320,000 per mm**.
+
+⚠️ **On builds that still have `electronics.Attribute`, its reads are
+part-scoped, and `object_id`s aren't stable.** Filtering
 `electronics.Attribute` by `name` alone (or unfiltered) returns **empty** — you
 must pass the live `part_object_id`. And `object_id`s are reassigned on every
 reload (R1 was `2812` one session, `11225` the next), so always re-read
@@ -898,6 +941,17 @@ reader can't see JLC attrs" — was the cause of earlier empty reads;
 > results. **The prohibition above covers these too.** A setter is a design edit;
 > do not use one. Details in `docs/fusion-notes.md` → "Insider build: writable
 > object API".
+>
+> **2026-12-01, Fusion 2707.1.23:** the object API can now build a whole design:
+> `Instances.add…`, `Nets.addByPins`, `MetaAttributes.add`, every `deleteMe()`,
+> `SignalRouting.route…`, pours, vias, `Board.runDrc()`, library editing
+> (`Packages.add`, `Symbols.add`, …). **The prohibition covers all of it**: any
+> `add…`, `create…Input` + `add`, `deleteMe`, `route…`, setter,
+> `executeCommands`, `runDrc` (with or without a rules file),
+> `get3dPcbDesign(True)`, `save`. Hendley's scripts are **getters only**
+> (`ingestion/fusion/object_model.py`; a test scans their text). Running DRC,
+> writing `LCSC` back, creating library parts and exporting Gerbers are open
+> decisions for Craig (`NOV2026-REPORT.md`), not capabilities to reach for.
 
 The Electronics **object** API is read-only, but the **EAGLE command interpreter
 is reachable over the same HTTP endpoint** — the one thing we long thought

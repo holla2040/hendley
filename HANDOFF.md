@@ -1,5 +1,30 @@
 # HANDOFF — current operational state
 
+## Fusion 2707.1.23 (branch `Nov2026`, 2026-12-01)
+
+Full account: [`NOV2026-REPORT.md`](NOV2026-REPORT.md). Measured facts:
+`docs/fusion-notes.md` → "Fusion 2707.1.23".
+
+- **Fixed:** Fusion removed `electronics.Attribute`; the refusal read as "no
+  rows" and every part silently lost its LCSC code. Attributes now come from
+  `electronics.PartAttribute`, and a refused read raises.
+- **New, on by default:** rows from a design other than the active one are
+  refused; `hendley pcba` and Refresh report board readiness (unrouted
+  connections, unapproved DRC errors, DRC not run, unsaved changes) as
+  **warnings only**; `hendley mcp` has `fusion_library_lookup` and
+  `board_preflight`.
+- **New, off by default:** `HENDLEY_FUSION_READER=script` /
+  `hendley pcba --reader script` reads the whole design with one read-only
+  script, reads the board without leaving the schematic, and adds the measured
+  land and symbol / pin-net context to each part.
+- **Not yet run in Fusion:** everything in `ingestion/fusion/object_model.py`.
+  Fusion was stuck behind a crash-recovery dialog for the rest of the run.
+  Run `python bridge-check.py`, then `python scripts/reader_parity.py`, before
+  relying on any of it.
+- **Waiting on Craig:** Gerbers in `hendley pcba`, LCSC write-back,
+  library-part creation, `runDrc`, blocking vs warning, script reads as the
+  default, where inventory checks belong. Designs are in the report.
+
 ## Design-independent search history (schema v5)
 
 Validated mounted/alternate selections preserve the canonical specification and
@@ -84,7 +109,9 @@ Started on Linux, continuing on Windows/WSL where Fusion runs. Design:
 - Bare TVS voltage such as `18V TVS` is not assumed to mean `Vrwm`.
   `intent.ratingAmbiguous` keeps voltage out of the sieve and prevents automatic
   SpecKey acceptance regardless of numeric confidence.
-- Test baseline: **326 passing**, plus Ruff and `git diff --check`.
+- Test baseline: **418 passing** on `Nov2026` (2026-12-01; 378 before that
+  branch's work). `ruff check .` with the venv's Ruff reported 72 findings
+  before the branch and 77 after; none were fixed or investigated.
 
 ## Known limitations
 

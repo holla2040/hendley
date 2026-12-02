@@ -167,6 +167,11 @@ read_elec(){ curl -s $CT $ACC $HOST -H "MCP-Session-Id: $SID" -X POST "$B" \
 
 ### Worked example — a part's JLC code (Part → Attribute → `LCSC`)
 
+> **Fusion 2707.1.23:** `electronics.Attribute` was removed. Use
+> `{"entity_type":"electronics.PartAttribute"}` (no filter needed; each row has
+> `part_object_id`). The example below is for older builds. See "Fusion
+> 2707.1.23" further down.
+
 The workflow that matters: designator → live `object_id` → `LCSC`/`MPN`. Look the
 oid up **live** every time (they change on every reload — never paste one from a
 transcript).
@@ -334,6 +339,109 @@ containing `ppwAvnet`, `ppwTabPublicComponents` = "Public Components", and
 `ppwAvnetAddinBody` = "Avnet add-in is required to use the panel. Install the
 Avnet Fusion add-in from the Autodesk App Store, then click Recheck below." The
 tab's visibility and the lack of a catalog API were not re-checked.)
+
+## Fusion 2707.1.23 (2026-12-01)
+
+Measured against Fusion Insider 2707.1.23 on native Windows. The shared probe
+pass is `C:\Users\holla\fusion\api-probe-2707.1.23.md` (all three projects);
+this section is what matters to Hendley. Run report: `NOV2026-REPORT.md`.
+
+### What broke, and the fix
+
+- **`electronics.Attribute` no longer exists in the read tool.** The call is
+  refused: `{"error": "Validation failed with 2 error(s): 1. At
+  '/<root>/[\"entity_type\"]': Failed to match against any enum values. …"}`
+  with `isError: true` and **no `items`**. Hendley read that as an empty table,
+  so `hendley pcba --no-verify` on the `temp` design (a copy of Comet) reported
+  `D1 names family “SMF7.0A” … no exact approved part has been selected` for
+  eight lines that all carry an `LCSC` code, and wrote no files. Nothing said
+  "read failed". `bridge-check.py` passed throughout.
+- **Replacement: `electronics.PartAttribute`**, read **unscoped**: one call
+  returns every part's attributes (132 rows in 32 ms on `temp`: 52 Part rows,
+  34 of them with attributes). Row fields: `part_object_id`, `name`, `value`,
+  `display`, `constant`, `default_value`, `from_device`, `level`. Its
+  `object_id` is a synthetic negative number, not an id to join on. Filtering
+  by `part_object_id` also works.
+- `FusionBridge.read()` raises `BridgeError` on a refused read.
+  `read_part_attributes()` reads `PartAttribute` once, falls back to the old
+  scoped `Attribute` read where `PartAttribute` is not known, and raises when
+  both are refused.
+- The other rows Hendley reads are unchanged: `Part` (`object_id`, `name`,
+  `value`, `device_object_id`, `deviceset_object_id`), `Device`
+  (`package_object_id`, `device_set_object_id`, `is_local`), `DeviceSet`
+  (`library_urn`, `library_version`, `locally_modified`,
+  `library_locally_modified`, `urn` (still empty), `library`), `Package`
+  (`name`, `headline`, `library_urn`, `locally_modified`, `urn`), `Sheet`
+  (`number`), `Schematic` (`name` = temp path, key `objectId`), `Element`.
+- `object_id`s are still per session.
+
+### Reading the wrong design
+
+With a **design (`.fprj`) tab active and several designs open**,
+`fusion_mcp_electronics_read` returned the schematic of a *different* open
+design, with no error (probe: `comet project` active, the 13 parts of
+`probe-2707-agentic-run2` returned). `Schematic.name` from the object model and
+the `name` of the `electronics.Schematic` row are the same temp-file path, so
+Hendley compares them (`check_rows_match_active_design`) and refuses a
+mismatch with a message naming both designs. The check needs the script
+channel; if it does not answer, the read proceeds unchecked, as before.
+
+### The object model (`ingestion/fusion/object_model.py`)
+
+Facts the code relies on (probe sections 2.1, 2.2, 2.4, 4.2 to 4.4):
+
+- Entry: `SchematicDocument.cast(app.activeDocument).schematic`,
+  `BoardDocument.cast(doc).board`, `EcadDesignDocument.cast(doc).ecadDesign`.
+- **Cross-context reads work.** `Schematic.linkedBoard.elements` gives every
+  element with real `x`, `y`, `angle`, `mirror`, `populate` while the schematic
+  tab is active. The board **tab must be open**; closed, `linkedBoard` raises
+  `InternalValidationError : boardDoc`. The row tool still follows the active
+  tab.
+- **Units: integers, 320,000 per mm** (`Element.x == 1920000` where the row
+  says `6.0`). The row tool answers in mm. `Smd.dx`/`dy` are the pad size
+  (= `width`/`height`). `Pad.diameter` 0 means "set by the design rules".
+- `Part.attributes` equals the `PartAttribute` rows (all 52 Comet parts).
+- `DeviceSet.urn` is `""` through the object model too; `libraryUrn` and
+  `libraryVersion` are populated. Identity stays library URN + device-set
+  name; no search-history entry is orphaned.
+- `Instance.gate.symbol.name` gives the library's symbol name (`R`, `C`,
+  `DIODE-SCHOTTKY`, `ZENER`, `TVS`, `FET-N-CHANNEL`, …). `Instance.sheet` is a
+  sheet **number**. `InstancePin.net` is `None` on an open pin.
+- `Board.airWires` is live (no `RATSNEST` needed). `Board.errors` is mostly
+  live; `runDrc()` adds what live DRC skips. `Board.checked` is `True` only
+  right after a DRC, and `False` after any edit or on open.
+  **`Error.errorType` is 1 warning / 2 error / 4 airwire**, not the
+  `ErrorTypes` enum's 0 to 3. `Error.state`: 0 active, 1 processed, 2 approved.
+  DRC errors carry position and layer, no net or part names.
+- `LibraryManager.executeQuery(sql, maxRows)` accepts one SELECT over
+  `libraries_v1`, `components_v1`, `attributes_v1`, `packages_v1`,
+  `design_libraries_v1`. Craig's `holla` library has `MPN` on 47 technologies
+  and `OLDLCSC` on 33; **no attribute named `LCSC` exists in the index**.
+- Script output over 1 MiB is discarded whole. The full Comet snapshot with
+  routing is 38 KB.
+- Script text runs in **one `__main__` namespace shared by every client**; a
+  script without `run()` re-runs the previous client's. Hendley's scripts
+  prefix their names, always define `run()`, and mark their output line
+  (`HENDLEY-JSON:`) because a crashed script's output can lead the next
+  client's response.
+
+### Old facts re-tested
+
+- No-op `EDIT` latch: two no-op `EDIT .s1;` dispatches did not latch (probe).
+  The probing in `ensure_schematic` / `ensure_board` stays; it costs one read.
+- `bridge-check.py` (which fires `BOARD;` then `EDIT .S1;`) passed and left
+  the channel open.
+- The board-to-schematic wedge was not reproduced and not specifically tested.
+- After a Fusion crash, Fusion restarts into an **"Open recovery document
+  instead?"** modal plus the "Fusion Error Report" window. Until someone
+  answers, every call (reads, scripts, `fusion_mcp_read`) times out. Seen
+  2026-12-01 22:07; the crash came from another project's script.
+
+### Still the rule
+
+Hendley's scripts are getters only. Everything this build can now do to a
+design (`add…`, `deleteMe`, `route…`, `runDrc`, setters, `executeCommands`,
+library editing, `save`) is covered by the no-edit rule in `CLAUDE.md`.
 
 ## ⭐ The WRITE path — driving the EAGLE command line over HTTP (RESOLVED)
 

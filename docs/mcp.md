@@ -48,6 +48,8 @@ DigiKey: developer.digikey.com → Organization → Production App with
 | `us_availability(mpns)` | DigiKey + Mouser per exact MPN: stock, lifecycle, price breaks, lead time, links |
 | `approved_parts(kind?)` | the house-parts DB (approved ranked choices) — read only |
 | `approve_part(designator, code, alternates?)` | record a part approved while drawing: reads the placed line from the live schematic, names its requirement the way Refresh does, live-verifies every code and its package, then records it through the app's approval path |
+| `fusion_library_lookup(mpn?, lcsc?, text?, package?, library?, limit?)` | which Fusion library component to place: searches Fusion's own library index (`LibraryManager.executeQuery`, SELECT only) by MPN / LCSC-style attribute, then by name and description. Read only; `available: false` when the index cannot be read (signed out) |
+| `board_preflight()` | board readiness as Fusion already knows it: unrouted connections per net, unapproved DRC/ERC errors, DRC not run since the last change, unsaved documents. Runs nothing; warnings only |
 
 No Fusion writes and no ranking in Python. The one DB write is
 `approve_part`, and only on the engineer's say-so (Craig, 2026-10-19). The
@@ -63,6 +65,15 @@ one land spelled two ways (SOIC-8 / SOP-8) is refused (add it in the app);
 the first code's package is taken from the requirement the app names, as in
 the app; a part marked not-populated only on the board is not caught (the
 board is not read); from the board view it switches Fusion to the schematic.
+With `HENDLEY_FUSION_READER=script` (Fusion 2707.1.23, off by default) both of
+those go away: the design is read by one script, the board's populate flag is
+checked, and the active tab is not changed.
+
+`fusion_library_lookup` limits (measured 2026-12-01): Craig's `holla` library
+index has `MPN` on 47 technologies and `OLDLCSC` on 33, and **no attribute
+named `LCSC`** (placed parts have one; the library does not), so an LCSC lookup
+finds only what `OLDLCSC` covers. A library's package name is the library's
+word for the land, not the catalog's.
 
 ## Verified 2026-10-19 (Linux)
 

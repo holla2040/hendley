@@ -116,6 +116,23 @@ finally runs the same live JLC stock check as `hendley stock` — exiting nonzer
 on out-of-stock / not-found parts so it can gate a submission. `--no-verify`
 skips the check and needs no credentials.
 
+**Board readiness warnings (preflight).** Before writing the files, `hendley
+pcba` asks Fusion what it already knows about the board and prints one
+`preflight warning:` line to stderr for each of: unrouted connections (with the
+nets), DRC errors that are not approved, DRC not run since the board last
+changed (Fusion's own `checked` flag), ERC errors, and documents with unsaved
+changes. Nothing is run in Fusion: no DRC, no ERC. They are **warnings only**:
+the files are written and the exit code is unchanged. `--no-preflight` skips
+them. If Fusion cannot answer, one line says so.
+
+**`--reader script`** (or `HENDLEY_FUSION_READER=script`; default `rows`) reads
+the design with one read-only script through Fusion's object model instead of
+the row read tool. It reads the board without switching Fusion to it, so the
+active tab stays where it was, and it adds the measured land and the symbol and
+pin nets to each part for the app's readings. Both readers write byte-identical
+`bom.csv` / `cpl.csv`; `python scripts/reader_parity.py` checks that on the
+open design. Needs Fusion 2707.1.23 or later.
+
 **Family selection is app-only by design.** A populated U/D/Q line whose value
 is a family or local functional label, but which has no exact approved JLC part,
 stops `hendley pcba` before either CSV is written—even with `--no-verify`.
