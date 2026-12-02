@@ -45,6 +45,12 @@ import time
 from dataclasses import dataclass
 
 from .bridge import BridgeError, FusionBridge
+from .object_model import (
+    check_rows_match_active_design,
+    read_snapshot,
+    snapshot_elements,
+    snapshot_rows,
+)
 from .parts_json import DesignPart
 
 
@@ -100,7 +106,8 @@ def is_dnp(part: DesignPart) -> bool:
 
 def part_from_row(part_row: dict, attrs: dict[str, str],
                   footprint: dict | None = None,
-                  library_identity: dict | None = None) -> DesignPart:
+                  library_identity: dict | None = None,
+                  schematic_context: dict | None = None) -> DesignPart:
     """Map a Part row + its attributes onto the :class:`DesignPart` contract.
 
     The MPN is the ``MPN`` attribute and **only** that. The legacy ``MP`` is NOT
@@ -118,6 +125,8 @@ def part_from_row(part_row: dict, attrs: dict[str, str],
         package=attrs.get("PACKAGE"),
         footprint=footprint.get("name"),
         footprint_headline=footprint.get("headline"),
+        footprint_geometry=footprint.get("geometry"),
+        schematic_context=schematic_context,
         library_identity=library_identity,
         quantity=1,
         attributes=dict(attrs),
@@ -207,7 +216,7 @@ def read_part_attributes(bridge: FusionBridge, part_rows: list[dict]) -> dict:
             )
             if attr_rows:
                 out[row["object_id"]] = {a["name"]: a["value"] for a in attr_rows}
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         if refused is not None:
             raise BridgeError(
                 "part attributes are not readable on this Fusion build: "
@@ -237,8 +246,7 @@ def extract_schematic(bridge: FusionBridge) -> tuple[str, list[DesignPart]]:
     schematics = bridge.read_all("electronics.Schematic")
     if schematics:
         # name is a temp path ending in "<design> sch.sch"
-        stem = schematics[0].get("name", "").replace("\\", "/").rsplit("/", 1)[-1]
-        design = stem.removesuffix(".sch").removesuffix(" sch").strip() or "unknown"
+        design = design_name_from_path(schematics[0].get("name"))
     if design == "unknown":
         # electronics.Schematic can be empty even while Part rows are readable.
         # A shared "unknown" draft namespace would leak one design's typed
@@ -246,23 +254,8 @@ def extract_schematic(bridge: FusionBridge) -> tuple[str, list[DesignPart]]:
         read_name = getattr(bridge, "active_document_name", None)
         if read_name:
             design = str(read_name() or "").strip() or "unknown"
-    # The library FOOTPRINT, read schematic-side — no board switch needed. The
-    # device already names its package; joining electronics.Package gives us the
-    # footprint's NAME and, crucially, its HEADLINE, which is where the geometry
-    # lives ("Small Outline package 150 mil"). This used to be thrown away — the
-    # package id was coerced to bool() and discarded — leaving "SO16" as the only
-    # evidence of a land, which is not enough to tell a 3.9mm body from a 7.5mm one.
-    packages = {p["object_id"]: {"name": p.get("name"),
-                                 "headline": (p.get("headline") or "").strip() or None}
-                for p in bridge.read_all("electronics.Package")}
-    devices = bridge.read_all("electronics.Device")
-    # Whether the part is REAL stays keyed on the package id, exactly as before —
-    # never on the joined row. The geometry is an enrichment, and an enrichment
-    # that fails must not delete the BOM: if electronics.Package reads empty, we
-    # lose the headline and still ship every part.
-    device_footprint = {d["object_id"]: bool(d.get("package_object_id")) for d in devices}
-    device_package = {d["object_id"]: packages.get(d.get("package_object_id"))
-                      for d in devices}
+    check_rows_match_active_design(
+        bridge, "schematic", schematics[0].get("name") if schematics else None)
     try:
         device_set_rows = bridge.read_all("electronics.DeviceSet")
     except Exception:
@@ -270,8 +263,42 @@ def extract_schematic(bridge: FusionBridge) -> tuple[str, list[DesignPart]]:
         # DeviceSet. Identity then stays suggestion-only instead of breaking BOM
         # intake, which must remain useful without this enrichment.
         device_set_rows = []
-    device_sets = {d["object_id"]: d for d in device_set_rows}
+    parts = parts_from_rows(
+        part_rows, read_part_attributes(bridge, part_rows),
+        bridge.read_all("electronics.Device"), device_set_rows,
+        bridge.read_all("electronics.Package"))
+    return design, parts
 
+
+def design_name_from_path(path: str | None) -> str:
+    """``…/<design> sch.sch`` (Fusion's temp file for the drawing) → ``<design>``."""
+    stem = (path or "").replace("\\", "/").rsplit("/", 1)[-1]
+    return stem.removesuffix(".sch").removesuffix(" sch").strip() or "unknown"
+
+
+def parts_from_rows(part_rows: list[dict], part_attrs: dict, devices: list[dict],
+                    device_set_rows: list[dict], package_rows: list[dict],
+                    contexts: dict | None = None) -> list[DesignPart]:
+    """The design's real parts from its tables. One rule for both readers: the
+    row reader's ``electronics.*`` tables, and the same tables rebuilt from the
+    object-model snapshot (:func:`object_model.snapshot_rows`)."""
+    # The library FOOTPRINT, read schematic-side — no board switch needed. The
+    # device already names its package; joining electronics.Package gives us the
+    # footprint's NAME and, crucially, its HEADLINE, which is where the geometry
+    # lives ("Small Outline package 150 mil"). This used to be thrown away — the
+    # package id was coerced to bool() and discarded — leaving "SO16" as the only
+    # evidence of a land, which is not enough to tell a 3.9mm body from a 7.5mm one.
+    packages = {p["object_id"]: {**p, "name": p.get("name"),
+                                 "headline": (p.get("headline") or "").strip() or None}
+                for p in package_rows}
+    # Whether the part is REAL stays keyed on the package id, exactly as before —
+    # never on the joined row. The geometry is an enrichment, and an enrichment
+    # that fails must not delete the BOM: if electronics.Package reads empty, we
+    # lose the headline and still ship every part.
+    device_footprint = {d["object_id"]: bool(d.get("package_object_id")) for d in devices}
+    device_package = {d["object_id"]: packages.get(d.get("package_object_id"))
+                      for d in devices}
+    device_sets = {d["object_id"]: d for d in device_set_rows}
     def stable_identity(device: dict, package: dict | None,
                         device_set: dict | None) -> dict | None:
         """Keep Fusion library identity while deliberately dropping object ids."""
@@ -304,7 +331,6 @@ def extract_schematic(bridge: FusionBridge) -> tuple[str, list[DesignPart]]:
         # A URN is the minimum stable global identity. Names alone are local.
         return out if out.get("deviceSetUrn") else None
     device_rows = {d["object_id"]: d for d in devices}
-    part_attrs = read_part_attributes(bridge, part_rows)
     parts: list[DesignPart] = []
     for row in part_rows:
         attrs = part_attrs.get(row["object_id"], {})
@@ -315,9 +341,10 @@ def extract_schematic(bridge: FusionBridge) -> tuple[str, list[DesignPart]]:
             device_set = device_sets.get(row.get("deviceset_object_id")
                                          or device.get("device_set_object_id"))
             parts.append(part_from_row(row, attrs, package,
-                                       stable_identity(device, package, device_set)))
+                                       stable_identity(device, package, device_set),
+                                       (contexts or {}).get(row["object_id"])))
     parts.sort(key=lambda p: natural_key(p.designator))
-    return design, parts
+    return parts
 
 
 # ---------------------------------------------------------------------------
@@ -338,7 +365,17 @@ def extract_board(bridge: FusionBridge) -> list[Placement]:
             "no board placements readable even after switching to the board — "
             "is a board part of this design, and is Fusion free of modal dialogs?"
         )
+    if hasattr(bridge, "execute_script"):  # the guard needs the script channel
+        boards = bridge.read_all("electronics.Board")
+        check_rows_match_active_design(
+            bridge, "board", boards[0].get("name") if boards else None)
     packages = {p["object_id"]: p.get("name") for p in bridge.read_all("electronics.Package")}
+    return placements_from_rows(
+        [{**e, "package": packages.get(e.get("package_object_id"))} for e in elements])
+
+
+def placements_from_rows(elements: list[dict]) -> list[Placement]:
+    """Element rows (millimetres, ``package`` = the footprint name) → placements."""
     placements = [
         Placement(
             designator=e["name"],
@@ -347,9 +384,70 @@ def extract_board(bridge: FusionBridge) -> list[Placement]:
             angle=e["angle"],
             mirror=bool(e.get("mirror", 0)),
             populate=bool(e.get("populate", 1)),
-            footprint=packages.get(e.get("package_object_id")),
+            footprint=e.get("package"),
         )
         for e in elements
     ]
     placements.sort(key=lambda p: natural_key(p.designator))
     return placements
+
+
+# ---------------------------------------------------------------------------
+# The single-script reader (off by default)
+# ---------------------------------------------------------------------------
+#
+# HENDLEY_FUSION_READER=script (or `hendley pcba --reader script`) reads the
+# whole design with one read-only script instead of some dozen HTTP reads, and
+# reads the board without leaving the schematic. The row reader stays the
+# default: making fusion_mcp_execute the main read channel is Craig's decision
+# (API-2707.1.23-PLAN.md, section 6 item 7).
+
+READERS = ("rows", "script")
+
+
+def reader_choice(explicit: str | None = None) -> str:
+    """``rows`` (default) or ``script``: explicit argument, else the
+    ``HENDLEY_FUSION_READER`` environment variable."""
+    import os
+
+    choice = (explicit or os.environ.get("HENDLEY_FUSION_READER") or "rows").strip().lower()
+    if choice not in READERS:
+        raise BridgeError(f"unknown Fusion reader {choice!r}; use one of {', '.join(READERS)}")
+    return choice
+
+
+def extract_design_script(bridge: FusionBridge) -> tuple[str, list[DesignPart],
+                                                         list[Placement] | None]:
+    """Design name, parts and placements from one read-only script.
+
+    Placements are ``None`` when the board is not readable from here (its tab
+    is closed); the caller then reads the board the old way. Besides what the
+    row reader gives, parts carry the measured land (``footprint_geometry``)
+    and their symbol and pin nets (``schematic_context``).
+    """
+    snap = read_snapshot(bridge)
+    rows = snapshot_rows(snap)
+    if not rows["parts"]:
+        raise BridgeError("no schematic parts readable — the schematic is empty")
+    design = design_name_from_path(snap["context"].get("schematicPath"))
+    parts = parts_from_rows(rows["parts"], rows["attributes"], rows["devices"],
+                            rows["deviceSets"], rows["packages"], rows["context"])
+    elements = snapshot_elements(snap)
+    return design, parts, (placements_from_rows(elements) if elements else None)
+
+
+def extract_design(bridge: FusionBridge, reader: str | None = None
+                   ) -> tuple[str, list[DesignPart], list[Placement]]:
+    """The whole design by the chosen reader (see :func:`reader_choice`).
+
+    With the row reader this leaves Fusion on the board, as before. With the
+    script reader the active tab does not change unless the board tab was
+    closed and had to be opened.
+    """
+    if reader_choice(reader) == "script":
+        design, parts, placements = extract_design_script(bridge)
+        if placements is None:
+            placements = extract_board(bridge)
+        return design, parts, placements
+    design, parts = extract_schematic(bridge)
+    return design, parts, extract_board(bridge)

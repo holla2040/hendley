@@ -122,6 +122,26 @@ def _cmd_bom_pcbway(args) -> int:
     return 0
 
 
+def _print_preflight(bridge) -> None:
+    """Board readiness, read from Fusion and reported as warnings only. It
+    never blocks and never fails the run: a bridge that cannot answer (a fake,
+    an older build, a latched script channel) costs one line."""
+    from ..ingestion.fusion.object_model import read_preflight
+
+    if not hasattr(bridge, "execute_script"):
+        return
+    try:
+        report = read_preflight(bridge)
+    except Exception as exc:  # noqa: BLE001 — advisory; never break the order files
+        print(f"preflight: not available ({exc})", file=sys.stderr)
+        return
+    if not report["warnings"]:
+        print("preflight: board fully routed, no unapproved DRC errors, DRC is current",
+              file=sys.stderr)
+    for warning in report["warnings"]:
+        print(f"preflight warning: {warning}", file=sys.stderr)
+
+
 def cmd_pcba(client, args) -> int:
     """Generate the JLCPCB PCBA order files (bom.csv + cpl.csv) from the live design.
 
@@ -132,18 +152,37 @@ def cmd_pcba(client, args) -> int:
     from pathlib import Path
 
     from ..ingestion.fusion import bridge as bridge_mod
-    from ..ingestion.fusion.live_design import extract_board, extract_schematic, is_dnp
+    from ..ingestion.fusion.live_design import (
+        extract_board,
+        extract_design_script,
+        extract_schematic,
+        is_dnp,
+        reader_choice,
+    )
     from ..providers.jlcpcb.adapter import JLCPCBAdapter
     from ..providers.jlcpcb.order_files import find_rotations_file
     from ..reporting.stock import STOCK_BLOCKERS, check_stock, format_stock_report
     from ..requirements import requirements_from_design
 
     bridge = bridge_mod.FusionBridge(host=args.fusion_host)
-    design, parts = extract_schematic(bridge)
-    print(f"design '{design}': {len(parts)} part(s) read from the schematic", file=sys.stderr)
-    placements = extract_board(bridge)
-    print(f"{len(placements)} placement(s) read from the board "
-          "(Fusion's engine is now on the board context)", file=sys.stderr)
+    placements = None
+    if reader_choice(getattr(args, "reader", None)) == "script":
+        design, parts, placements = extract_design_script(bridge)
+        print(f"design '{design}': {len(parts)} part(s) read from the schematic "
+              "(one read-only script)", file=sys.stderr)
+        if placements is not None:
+            print(f"{len(placements)} placement(s) read from the board "
+                  "(Fusion's active tab was not changed)", file=sys.stderr)
+    else:
+        design, parts = extract_schematic(bridge)
+        print(f"design '{design}': {len(parts)} part(s) read from the schematic",
+              file=sys.stderr)
+    if placements is None:
+        placements = extract_board(bridge)
+        print(f"{len(placements)} placement(s) read from the board "
+              "(Fusion's engine is now on the board context)", file=sys.stderr)
+    if not getattr(args, "no_preflight", False):
+        _print_preflight(bridge)
 
     dnp = [p.designator for p in parts if is_dnp(p)]
     if dnp:

@@ -138,6 +138,8 @@ def requirements_from_design(
                                     "spec": spec, "family": family,
                                     "attributes": attributes})
         g["designators"].append(part.designator)
+        if part.schematic_context:
+            g.setdefault("context", {})[part.designator] = part.schematic_context
 
     lines: list[RequirementLine] = []
     for g in groups.values():
@@ -151,6 +153,8 @@ def requirements_from_design(
             comment=g["comment"],
             footprint=g["footprint"] or None,
             footprint_headline=part.footprint_headline,
+            footprint_geometry=part.footprint_geometry,
+            schematic_context=g.get("context"),
             library_identity=part.library_identity,
             attributes=g["attributes"],
             family=g["family"],

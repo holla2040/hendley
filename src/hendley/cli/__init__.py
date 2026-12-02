@@ -118,6 +118,13 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--rotations",
                     help="Path to cpl-rotations.json (default: data/cpl-rotations.json, "
                          "found by walking up from the cwd).")
+    sp.add_argument("--reader", choices=("rows", "script"),
+                    help="how to read Fusion: 'rows' (default) = the row read tool, "
+                         "switching to the board; 'script' = one read-only script, no "
+                         "editor switch (default: HENDLEY_FUSION_READER, else rows)")
+    sp.add_argument("--no-preflight", action="store_true",
+                    help="skip the board readiness warnings (unrouted connections, "
+                         "DRC errors, DRC not run)")
     sp.set_defaults(func=cmd_pcba)
 
     sp = sub.add_parser("db", help="House-parts database: Hendley's spec → chosen-part memory.")

@@ -81,6 +81,13 @@ class DesignPart:
     # 7.50" — a 300-mil body. Without this a ULN2003 in SO16 is a coin-flip
     # between SOIC-16 (3.9mm) and SO-16-208mil, and they are different parts.
     footprint_headline: str | None = None
+    # The land MEASURED from the library package's own pads (mm): pad count,
+    # pitch, row span, copper extent, pad size. Only the object-model reader
+    # fills it (ingestion/fusion/object_model.py, land_geometry).
+    footprint_geometry: dict | None = None
+    # The library author's symbol name(s) and each pin's net, from the same
+    # reader. Evidence for a reading; never parsed by Python.
+    schematic_context: dict | None = None
     library_identity: dict | None = None
     attributes: dict[str, str] = field(default_factory=dict)  # raw Fusion attrs
 
@@ -97,6 +104,10 @@ class DesignPart:
             package=d.get("package"),
             footprint=d.get("footprint"),
             footprint_headline=d.get("footprintHeadline"),
+            footprint_geometry=(dict(d["footprintGeometry"])
+                                if isinstance(d.get("footprintGeometry"), dict) else None),
+            schematic_context=(dict(d["schematicContext"])
+                               if isinstance(d.get("schematicContext"), dict) else None),
             library_identity=(dict(d["libraryIdentity"])
                               if isinstance(d.get("libraryIdentity"), dict) else None),
             attributes=dict(d.get("attributes") or {}),
@@ -115,7 +126,7 @@ def load_parts_json(path: str | Path) -> list[DesignPart]:
 def extract_components(design=None) -> list[DesignPart]:  # pragma: no cover - Fusion-only
     """Enumerate components from the active Fusion electronics design.
 
-    Implemented as a Fusion add-in: uses ``adsk.fusion`` to walk the schematic /
+    Implemented as a Fusion add-in: uses ``adsk.electron`` to walk the schematic /
     PCB and read each component's part attributes. Raises here because the
     Fusion API is unavailable outside Fusion 360's embedded interpreter.
     """

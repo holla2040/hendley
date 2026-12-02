@@ -121,6 +121,13 @@ class RequirementLine:
     # …and that footprint's own geometry, verbatim from the library. "SO16" cannot
     # tell a 3.9mm body from a 7.5mm one; "Small Outline package 150 mil" can.
     footprint_headline: str | None = None
+    # The land as MEASURED from the library package's pads (mm): pad count,
+    # pitch, row span, copper extent, pad size. Present only when the design was
+    # read through the object model (HENDLEY_FUSION_READER=script).
+    footprint_geometry: dict[str, Any] | None = None
+    # Per designator: the library author's symbol name(s) and each pin's net.
+    # Evidence for the agent's reading; Python never parses it.
+    schematic_context: dict[str, Any] | None = None
     # Stable library identity used only to recognize the same engineering intent
     # across designs. Fusion object ids and design-local names never belong here.
     library_identity: dict[str, Any] | None = None
@@ -190,6 +197,10 @@ class RequirementLine:
             d["footprint"] = self.footprint
         if self.footprint_headline is not None:
             d["footprintHeadline"] = self.footprint_headline
+        if self.footprint_geometry is not None:
+            d["footprintGeometry"] = dict(self.footprint_geometry)
+        if self.schematic_context is not None:
+            d["schematicContext"] = dict(self.schematic_context)
         if self.library_identity is not None:
             d["libraryIdentity"] = dict(self.library_identity)
         if self.attributes:
@@ -232,6 +243,10 @@ class RequirementLine:
             comment=d.get("comment"),
             footprint=d.get("footprint"),
             footprint_headline=d.get("footprintHeadline"),
+            footprint_geometry=(dict(d["footprintGeometry"])
+                                if isinstance(d.get("footprintGeometry"), dict) else None),
+            schematic_context=(dict(d["schematicContext"])
+                               if isinstance(d.get("schematicContext"), dict) else None),
             library_identity=(dict(d["libraryIdentity"])
                               if isinstance(d.get("libraryIdentity"), dict) else None),
             attributes={str(k): str(v) for k, v in
