@@ -124,7 +124,12 @@ class ScriptBridge:
 def test_pcba_script_reader_emits_the_golden_csvs(tmp_path, monkeypatch, capsys):
     """The parity gate. Read through the object model (internal units, one
     script, no editor switch), `hendley pcba` must write the very bytes the row
-    reader writes in test_pcba_golden."""
+    reader writes in test_pcba_golden.
+
+    One difference is deliberate: the golden fixture's rows hold whole
+    millimetres as floats (``8.0``), but the live 2707.1.23 row tool returns
+    them as integers (``8``), measured 2026-12-02 by scripts/reader_parity.py.
+    The script reader matches the live tool, so whole numbers print ``8mm``."""
     import hendley.ingestion.fusion.bridge as bridge_mod
 
     monkeypatch.setattr(bridge_mod, "FusionBridge", ScriptBridge)
@@ -135,7 +140,8 @@ def test_pcba_script_reader_emits_the_golden_csvs(tmp_path, monkeypatch, capsys)
                "--outdir", str(outdir), "--rotations", str(rotations)])
     assert rc == 0
     assert (outdir / "bom.csv").read_bytes() == golden.GOLDEN_BOM.encode()
-    assert (outdir / "cpl.csv").read_bytes() == golden.GOLDEN_CPL.encode()
+    live_cpl = re.sub(r"(-?[0-9]+)[.]0mm", lambda m: m.group(1) + "mm", golden.GOLDEN_CPL)
+    assert (outdir / "cpl.csv").read_bytes() == live_cpl.encode()
     assert "active tab was not changed" in capsys.readouterr().err
 
 
@@ -153,7 +159,8 @@ def test_internal_units_become_the_millimetres_the_row_reader_gives():
     snap = golden_snapshot()
     by_name = {e["name"]: e for e in om.snapshot_elements(snap)}
     assert (by_name["C1"]["x"], by_name["C1"]["y"]) == (-4.5, 6.25)
-    assert by_name["R1"]["x"] == 1.0 and isinstance(by_name["R1"]["x"], float)
+    # whole millimetres come out as integers, as the live row tool gives them
+    assert by_name["R1"]["x"] == 1 and isinstance(by_name["R1"]["x"], int)
     assert om.mm(1920000) == 6.0  # the probe's own example: Element.x 1920000 = 6.0 mm
     # 12.7 mm is not exact in binary; the conversion must still print as 12.7
     assert om.snapshot_elements({"elements": [
@@ -627,3 +634,14 @@ def test_context_and_library_scripts_run(monkeypatch, capsys):
     out = om.run_script(_run_in_fake_fusion(source, monkeypatch, capsys, asked), source)
     assert asked == [(queries[0][1], 25)]  # the SQL reaches Fusion exactly as composed
     assert out["queries"][0]["rows"] == [{"ref": "r1", "component": "R"}]
+
+
+def test_same_file_matches_document_name_after_restart():
+    """After a Fusion restart the object model names the drawing 'temp sch'
+    while the rows still say 'temp sch.sch' (measured 2026-12-02)."""
+    from hendley.ingestion.fusion.object_model import _same_file
+
+    assert _same_file("temp sch", "temp sch.sch")
+    assert _same_file("C:/x/Temp/temp sch.sch", "temp sch.sch")
+    assert not _same_file("comet sch", "temp sch.sch")
+    assert not _same_file(None, "temp sch.sch")

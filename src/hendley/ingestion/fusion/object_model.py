@@ -292,7 +292,17 @@ def active_context(bridge) -> dict | None:
 
 
 def _same_file(a: str | None, b: str | None) -> bool:
-    return bool(a and b) and a.replace("\\", "/").lower() == b.replace("\\", "/").lower()
+    """Same drawing? Compares the file name without folder or extension:
+    after a Fusion restart the object model names the drawing by its document
+    name (``temp sch``) while the rows still carry ``temp sch.sch``."""
+    if not (a and b):
+        return False
+
+    def stem(path: str) -> str:
+        leaf = path.replace("\\", "/").rsplit("/", 1)[-1].lower()
+        return leaf.rsplit(".", 1)[0] if leaf.endswith((".sch", ".brd")) else leaf
+
+    return stem(a) == stem(b)
 
 
 def check_rows_match_active_design(bridge, entity: str, row_path: str | None) -> None:
@@ -463,14 +473,21 @@ def snapshot_rows(snap: dict) -> dict:
 
 
 def _plain(number: float):
-    """320000-ths → the number the row reader prints (6.0 stays 6.0)."""
-    return round(number, 6)
+    """320000-ths → the number the row reader prints.
+
+    Measured live 2026-12-02: the rows give whole millimetres as integers
+    (``8``, not ``8.0``) and everything else at full precision
+    (``7.80430625``). A multiple of 1/320000 terminates within 9 decimals,
+    so rounding to 9 only removes float noise."""
+    value = round(number, 9)
+    return int(value) if value.is_integer() else value
 
 
 def _angle(degrees: float):
-    """Element.angle is a float; the row reader gives whole angles as integers,
-    and the CPL prints the number as it stands (``90``, not ``90.0``)."""
-    return int(degrees) if float(degrees).is_integer() else degrees
+    """Element.angle is a float carrying noise (``302.90000000000003`` where the
+    rows say ``302.9``); whole angles print as integers (``90``, not ``90.0``)."""
+    value = round(float(degrees), 6)
+    return int(value) if value.is_integer() else value
 
 
 def snapshot_elements(snap: dict) -> list[dict] | None:
