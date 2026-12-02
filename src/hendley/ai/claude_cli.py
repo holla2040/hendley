@@ -290,6 +290,17 @@ HOW TO READ IT
   package or dimensional sieve term.
 - With no catalog record, read what you can from the designator, the value and
   the footprint, and be honest about confidence.
+- If schematic.measuredLand is present, it is the footprint's land MEASURED in
+  the library (millimetres): pad counts, pitch, the span of the pad centres,
+  copper extent, pad size. These ARE measurements: use them to tell one body
+  width, pitch or pin count from another where the footprint's name cannot.
+  They do not name the catalog package; only name one the numbers support.
+- If schematic.symbols / schematic.pins are present, they come from the drawing
+  itself: the library author's name for the symbol (e.g. a zener or Schottky
+  symbol, an N- or P-channel one) and the net on each pin. The symbol name is
+  evidence of class. A net name is only a label: it may tell you which rail a
+  part sits on, never a rating. If a number cannot be tied to one parameter,
+  keep saying so (intent.ratingAmbiguous).
 - If "visualEvidence" is present, the attached images are the schematic sheets
   and board for this exact design revision. Locate the requested designator in
   the schematic before interpreting its symbol. Symbol shape, polarity marks,

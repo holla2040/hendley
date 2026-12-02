@@ -137,6 +137,14 @@ _NON_INTERPRETATION_ATTRIBUTES = {
 }
 
 
+def _land_evidence(headline: str | None, geometry: dict | None) -> str:
+    """The footprint's geometry as the agent reads it: the library's own
+    headline, plus the measured land when the object-model reader supplied it."""
+    from ..ingestion.fusion.object_model import land_summary
+
+    return "; ".join(x for x in ((headline or "").strip(), land_summary(geometry)) if x)
+
+
 def _part_cache_value(raw_value: str, attributes: dict | None = None) -> str:
     """Cache identity for a schematic meaning, including meaningful attributes.
 
@@ -317,7 +325,12 @@ class HendleyApp:
     # -- resolution ----------------------------------------------------------
 
     def api_intake(self, body: dict) -> dict:
-        from ..ingestion.fusion.live_design import extract_board, extract_schematic
+        from ..ingestion.fusion.live_design import (
+            extract_board,
+            extract_design_script,
+            extract_schematic,
+            reader_choice,
+        )
         from ..requirements import requirements_from_design
 
         n = body.get("productionQuantity")
@@ -325,7 +338,12 @@ class HendleyApp:
             raise ApiError("'productionQuantity' must be a positive integer")
         try:
             bridge = self._bridge_factory(body.get("fusionHost") or self.fusion_host)
-            design, parts = extract_schematic(bridge)
+            placements = None
+            if reader_choice() == "script":  # HENDLEY_FUSION_READER; rows by default
+                design, parts, placements = extract_design_script(bridge)
+            else:
+                design, parts = extract_schematic(bridge)
+            preflight = self._preflight(bridge)
             # Capture every schematic sheet before BOARD. Some Fusion MCP
             # builds cannot execute EDIT after entering board context.
             try:
@@ -333,7 +351,8 @@ class HendleyApp:
                 visual = capture_visual_evidence(bridge, design)
             except Exception:
                 visual = None
-            placements = extract_board(bridge)
+            if placements is None:
+                placements = extract_board(bridge)
         except Exception as exc:  # bridge errors are operational, not bugs
             raise ApiError(f"Fusion read failed: {exc}", status=502)
         requirements = requirements_from_design(design, parts, n, placements)
@@ -356,6 +375,8 @@ class HendleyApp:
                  "mirror": p.mirror, "populate": p.populate, "footprint": p.footprint}
                 for p in placements],
         }
+        if preflight:
+            out["preflight"] = preflight
         # Local image export contains no model call. It is best-effort evidence
         # consumed only when an unresolved part is opened through /api/read.
         try:
@@ -372,6 +393,19 @@ class HendleyApp:
             out["visualEvidence"] = visual
         self._write_cache(requirements.design, out)
         return out
+
+    @staticmethod
+    def _preflight(bridge) -> dict | None:
+        """Board readiness as Fusion already knows it (unrouted connections,
+        DRC errors, DRC not run): warnings for the page, never a gate. ``None``
+        when the bridge cannot say."""
+        if not hasattr(bridge, "execute_script"):
+            return None
+        try:
+            from ..ingestion.fusion.object_model import read_preflight
+            return read_preflight(bridge)
+        except Exception:  # noqa: BLE001 — advisory; intake must not depend on it
+            return None
 
     def _write_cache(self, design: str | None, out: dict) -> None:
         """Persist the intake so the page repopulates without a Fusion read."""
@@ -575,7 +609,9 @@ class HendleyApp:
             if footprint and not read_package:
                 judged = self._judged_package(footprint,
                                               consult=not interpreter_dead,
-                                              headline=line.footprint_headline or "")
+                                              headline=_land_evidence(
+                                                  line.footprint_headline,
+                                                  line.footprint_geometry))
                 if judged:
                     entry["judgedPackage"] = judged
                     row = store.get_interpretation("footprint",
@@ -701,6 +737,14 @@ class HendleyApp:
             "catalog": self._catalog_record(code),
             "convention": self._convention(line.get("designator") or ""),
         }
+        # Measured in Fusion, present only with the object-model reader: the
+        # land's own numbers, the library author's symbol name, and what each
+        # pin connects to. Evidence, not proof: a net name is a label.
+        if line.get("footprintGeometry"):
+            dossier["schematic"]["measuredLand"] = line["footprintGeometry"]
+        if line.get("schematicContext"):
+            dossier["schematic"]["symbols"] = line["schematicContext"].get("symbols") or []
+            dossier["schematic"]["pins"] = line["schematicContext"].get("pins") or []
         if visual:
             dossier["visualEvidence"] = {
                 "schemaVersion": visual.get("schemaVersion") or 1,
@@ -1051,8 +1095,12 @@ class HendleyApp:
                 # the family the designer typed ("ULN2003") and the footprint's
                 # own geometry — the two things that decide which part may mount
                 "family": ln.get("family") or "",
-                "headline": ln.get("footprintHeadline") or "",
+                "headline": _land_evidence(ln.get("footprintHeadline"),
+                                           ln.get("footprintGeometry")),
                 "footprintHeadline": ln.get("footprintHeadline") or "",
+                "footprintGeometry": ln.get("footprintGeometry"),
+                "schematicContext": (ln.get("schematicContext") or {}).get(
+                    (ln.get("designators") or [""])[0]),
                 "libraryIdentity": ln.get("libraryIdentity"),
                 "mixedLibraryIdentity": ln.get("mixedLibraryIdentity", False),
                 "code": str(body.get("code") or

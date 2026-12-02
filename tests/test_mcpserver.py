@@ -194,3 +194,47 @@ def test_approve_part_promotes_a_cached_guess_to_the_engineers_key(tmp_path):
         kind_hint="R", raw_value=_part_cache_value("22k", {}), footprint="R-0603")
     out = mcpserver.approve_part("R1", "C31850", app=app, datasource=_Catalog())
     assert out["resolvesOnRefresh"] is True
+
+
+def test_approve_part_script_reader_sees_a_board_only_dnp(tmp_path, monkeypatch):
+    """HENDLEY_FUSION_READER=script reads the board without leaving the
+    schematic, so a part not populated on the board is refused (the row
+    reader cannot see it: docs/mcp.md, Known limits)."""
+    import json
+
+    from hendley.ingestion.fusion import object_model as om
+
+    def snapshot(populate):
+        return {
+            "context": {"activeDocument": "demo sch", "activeKind": "schematic", "notes": [],
+                        "schematicPath": "C:/T/demo sch.sch", "boardPath": "C:/T/demo brd.brd"},
+            "sheets": [{"number": 1, "name": ""}],
+            "parts": [{"object_id": 1, "name": "R1", "value": "22k", "device_object_id": 1,
+                       "deviceset_object_id": 0, "gates": [],
+                       "attributes": [["LCSC", "C31850", False]]}],
+            "devices": [{"object_id": 1, "name": "-0603", "package_object_id": 1}],
+            "deviceSets": [], "packages": [{"object_id": 1, "name": "R-0603", "headline": "",
+                                            "smds": [], "pads": []}],
+            "elements": [{"name": "R1", "x": om.UNITS_PER_MM, "y": 0, "angle": 0.0,
+                          "mirror": False, "populate": populate, "package": "R-0603"}]}
+
+    class Scripted:
+        def __init__(self, populate):
+            self.populate = populate
+
+        def execute_script(self, source):
+            return {"success": True,
+                    "message": "HENDLEY-JSON:" + json.dumps(snapshot(self.populate))}
+
+        def run_eagle(self, command):
+            raise AssertionError("approve_part must not drive Fusion")
+
+    monkeypatch.setenv("HENDLEY_FUSION_READER", "script")
+    app = _app(tmp_path)
+    app._bridge_factory = lambda host: Scripted(False)
+    out = mcpserver.approve_part("R1", "C31850", app=app, datasource=_Catalog())
+    assert out == {"error": "R1 is not populated on the board; nothing to approve"}
+
+    app._bridge_factory = lambda host: Scripted(True)
+    out = mcpserver.approve_part("R1", "C31850", app=app, datasource=_Catalog())
+    assert out["recorded"] == ["C31850"] and out["resolvesOnRefresh"] is True

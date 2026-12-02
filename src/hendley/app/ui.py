@@ -401,6 +401,7 @@ async function hydrate(data, readAt) {
   S.requirements = data.requirements;
   S.placements = data.placements;
   S.visualEvidence = data.visualEvidence || null;
+  S.preflight = data.preflight || null;
   S.uninterpreted = data.uninterpreted || [];
   S.design = data.requirements.design || "";
   S.selected = null;
@@ -811,7 +812,7 @@ function overviewHtml() {
     ? '<span class="per-board">' + (partial ? "≥ " : "") +
       "$" + (total / r.productionQuantity).toFixed(2) + " / board</span>"
     : "";
-  return exportCardHtml() +
+  return exportCardHtml() + preflightHtml() +
     '<h2 class="part-title"><span class="spec">Design Overview</span>' +
     perBoard + '</h2>' +
     '<div class="sect tight"><div class="tablewrap"><table>' +
@@ -821,6 +822,18 @@ function overviewHtml() {
     '</table></div></div>' +
     // the catalog is searchable without opening a part — look anything up
     searchHtml(null) + resultsHtml(null, "");
+}
+
+/* Board readiness as Fusion reported it at the last Refresh: unrouted
+   connections, unapproved DRC errors, DRC not run, unsaved changes. Warnings
+   only — it never gates the export. */
+function preflightHtml() {
+  const w = (S.preflight && S.preflight.warnings) || [];
+  if (!w.length) return "";
+  return '<div class="card" id="preflight-card">' +
+    "<b>Board check</b> <span class=\"dimtd\">from Fusion at the last Refresh " +
+    "— warnings only, nothing here blocks the export</span>" +
+    w.map(x => '<div class="why">' + esc(x) + "</div>").join("") + "</div>";
 }
 
 function exportCardHtml() {

@@ -38,6 +38,12 @@ Workflow for "find me a <part>":
    approve_part(designator, code, alternates) records it in the parts DB so
    later BOM pulls resolve it. Only on the engineer's say-so, never on your own.
 
+"Which library part do I place for it?" → fusion_library_lookup(mpn=…, lcsc=…,
+text=…, package=…) searches Fusion's own library index. A library's package
+name is the LIBRARY's word for the land, not the catalog's: compare lands by
+geometry, never by name. "Is the board ready to order?" → board_preflight.
+Both only read Fusion.
+
 Recommend, never pick silently. The engineer's bias: same package first, then
 high stock (popular = supply-chain-safe, worth paying a little more), then
 price. Basic parts carry no JLC setup fee; each Extended part adds about $3 per
@@ -177,6 +183,62 @@ def approved_parts(kind: str | None = None, store: Any = None) -> dict:
     return {"houseParts": store.list_parts(kind)}
 
 
+def fusion_library_lookup(mpn: str | None = None, lcsc: str | None = None,
+                          text: str | None = None, package: str | None = None,
+                          library: str | None = None, limit: int = 25,
+                          bridge: Any = None) -> dict:
+    """Which Fusion library component matches a part? Searches Fusion's library
+    index (every library Fusion has indexed, the engineer's own included).
+    Read only: it finds the component to place; the engineer places it.
+
+    mpn      manufacturer part number: matched against the library's MPN
+             attribute (exact, case-insensitive), then inside component and
+             technology names
+    lcsc     JLC C-code: matched against LCSC-style library attributes (exact)
+    text     words to find in the component name or description
+    package  narrows any of the above to library package names containing this
+    library  narrows to one library by exact name
+    limit    most matches per search (default 25, max 200)
+
+    Each match gives library, component, device (package variant), technology,
+    package, description and ``ref`` (Fusion's reference for that component),
+    with ``matchedBy`` saying which search found it. An attribute match is the
+    library author's own statement; a name match is only a lead. No match means
+    the indexed libraries do not carry it under those words, not that no
+    footprint fits. ``available: false`` means Fusion's library index could not
+    be read (for example signed out).
+    """
+    try:
+        from .ingestion.fusion.object_model import library_lookup
+
+        if bridge is None:
+            from .ingestion.fusion.bridge import FusionBridge
+            bridge = FusionBridge()
+        return library_lookup(bridge, mpn=mpn, lcsc=lcsc, text=text, package=package,
+                              library=library, limit=limit)
+    except Exception as exc:  # noqa: BLE001 — an MCP tool answers, never crashes
+        return {"available": False, "error": f"{type(exc).__name__}: {exc}"}
+
+
+def board_preflight(bridge: Any = None) -> dict:
+    """Is the open Fusion board ready to order? Reads what Fusion already
+    knows and runs nothing (no DRC, no ERC): unrouted connections per net,
+    DRC and ERC errors that are not approved, whether DRC has run since the
+    last change, and documents with unsaved changes. ``warnings`` says it in
+    sentences; an empty list means none of those were found. Advisory: it
+    blocks nothing, and it cannot see what a DRC that was never run would find.
+    """
+    try:
+        from .ingestion.fusion.object_model import read_preflight
+
+        if bridge is None:
+            from .ingestion.fusion.bridge import FusionBridge
+            bridge = FusionBridge()
+        return read_preflight(bridge)
+    except Exception as exc:  # noqa: BLE001
+        return {"error": f"{type(exc).__name__}: {exc}"}
+
+
 def approve_part(designator: str, code: str, alternates: list[str] | None = None,
                  app: Any = None, datasource: Any = None) -> dict:
     """Record a part the engineer approved while drawing, so the next Refresh /
@@ -217,7 +279,11 @@ def _named_line(app, design, parts, designator):
 
 def _approve_part(designator, code, alternates, app, datasource) -> dict:
     from .app.server import HendleyApp, _kind_hint, _part_cache_value
-    from .ingestion.fusion.live_design import extract_schematic
+    from .ingestion.fusion.live_design import (
+        extract_design_script,
+        extract_schematic,
+        reader_choice,
+    )
 
     app = app or HendleyApp()
     codes = list(dict.fromkeys(c.strip() for c in [code, *(alternates or [])]
@@ -226,7 +292,16 @@ def _approve_part(designator, code, alternates, app, datasource) -> dict:
         return {"error": "no C-code given"}
 
     # 1. The schematic line, read and named exactly as Refresh does it.
-    design, parts = extract_schematic(app._bridge_factory(app.fusion_host))
+    bridge = app._bridge_factory(app.fusion_host)
+    if reader_choice() == "script":
+        # HENDLEY_FUSION_READER=script: one read-only script, no switch to the
+        # schematic from the board view, and the board's own populate flag.
+        design, parts, placements = extract_design_script(bridge)
+        if any(p.designator == designator and not p.populate for p in placements or []):
+            return {"error": f"{designator} is not populated on the board; "
+                             "nothing to approve"}
+    else:
+        design, parts = extract_schematic(bridge)
     requirements, index = _named_line(app, design, parts, designator)
     if index is None:
         return {"error": f"{designator} is not on the open schematic — place it first"}
@@ -342,7 +417,7 @@ def main() -> None:
         raise SystemExit('hendley mcp needs the MCP SDK: pip install -e ".[mcp]"') from exc
     server = MCPServer("hendley", instructions=INSTRUCTIONS)
     for fn in (list_categories, search_parts, part_detail, us_availability,
-               approved_parts, approve_part):
+               approved_parts, approve_part, fusion_library_lookup, board_preflight):
         server.tool()(_public(fn))
     server.run("stdio")
 
@@ -354,7 +429,7 @@ def _public(fn):
     import inspect
 
     sig = inspect.signature(fn)
-    hidden = {"datasource", "sources", "store", "app"}
+    hidden = {"datasource", "sources", "store", "app", "bridge"}
 
     @functools.wraps(fn)
     def tool(**kwargs):
