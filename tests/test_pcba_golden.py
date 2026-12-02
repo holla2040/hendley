@@ -127,11 +127,11 @@ class FakeBridge:
             return list(SCHEMATICS)
         if entity_type == "electronics.Part":
             return list(PARTS)
-        if entity_type == "electronics.Attribute":
-            [flt] = (obj or {}).get("filters", [{}])
-            assert flt.get("property") == "part_object_id"  # scoped reads only
-            attrs = ATTRS.get(flt.get("value"), {})
-            return [{"name": k, "value": v} for k, v in attrs.items()]
+        if entity_type == "electronics.PartAttribute":
+            # Fusion 2707.1.23: one unscoped read covers every part.
+            assert not (obj or {}).get("filters")
+            return [{"part_object_id": part, "name": k, "value": v}
+                    for part, attrs in ATTRS.items() for k, v in attrs.items()]
         if entity_type == "electronics.Element":
             return list(ELEMENTS) if self.board_switched else []
         if entity_type == "electronics.Board":

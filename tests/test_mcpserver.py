@@ -90,10 +90,9 @@ class _Design:
                     {"object_id": 101, "package_object_id": 415}]
         if entity_type == "electronics.Package":
             return [{"object_id": 412, "name": "R-0603"}, {"object_id": 415, "name": "TP-1MM"}]
-        if entity_type == "electronics.Attribute":
-            [flt] = obj["filters"]
-            return ([{"name": "LCSC", "value": "C31850"}] if flt["value"] == 10
-                    else [{"name": "DNP", "value": "1"}])
+        if entity_type == "electronics.PartAttribute":  # unscoped, as on 2707.1.23
+            return [{"part_object_id": 10, "name": "LCSC", "value": "C31850"},
+                    {"part_object_id": 11, "name": "DNP", "value": "1"}]
         raise AssertionError(entity_type)
 
     def read(self, entity_type, obj=None):

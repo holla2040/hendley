@@ -107,7 +107,7 @@ def test_schematic_read_returns_from_frontmost_board_with_edit_s1(monkeypatch):
                          "headline": "Aluminium Electrolytic Capacitor"}]
             if entity_type == "electronics.Device":
                 return [{"object_id": 10, "package_object_id": 20}]
-            if entity_type == "electronics.Attribute":
+            if entity_type == "electronics.PartAttribute":
                 return []
             return []
 
@@ -165,7 +165,7 @@ def test_schematic_name_falls_back_to_active_fusion_document():
                 return [{"object_id": 20, "name": "C-E-5"}]
             if entity_type == "electronics.Device":
                 return [{"object_id": 10, "package_object_id": 20}]
-            if entity_type == "electronics.Attribute":
+            if entity_type == "electronics.PartAttribute":
                 return []
             return []
 
@@ -306,3 +306,72 @@ def test_write_csv_is_utf8_with_crlf_rows_on_every_platform(tmp_path):
     path = tmp_path / "bom.csv"
     write_csv([{"Comment": "10kΩ", "Designator": "R1"}], ("Comment", "Designator"), path)
     assert path.read_bytes() == "Comment,Designator\r\n10kΩ,R1\r\n".encode()
+
+# -- part attributes across Fusion builds (2707.1.23 removed electronics.Attribute)
+
+class _AttrBridge:
+    """One real part, R1. ``entities`` says which attribute entity this build has."""
+
+    def __init__(self, entities):
+        self.entities = entities
+        self.reads = []
+
+    def read_all(self, entity_type, obj=None, page=1000):
+        self.reads.append(entity_type)
+        if entity_type == "electronics.Schematic":
+            return [{"name": "demo sch.sch"}]
+        if entity_type == "electronics.Part":
+            return [{"object_id": 10, "name": "R1", "value": "22k", "device_object_id": 100},
+                    {"object_id": 11, "name": "R2", "value": "22k", "device_object_id": 100}]
+        if entity_type == "electronics.Device":
+            return [{"object_id": 100, "package_object_id": 412}]
+        if entity_type == "electronics.Package":
+            return [{"object_id": 412, "name": "R-0603"}]
+        if entity_type == "electronics.DeviceSet":
+            return []
+        if entity_type in ("electronics.PartAttribute", "electronics.Attribute"):
+            if entity_type not in self.entities:
+                raise BridgeError(f"{entity_type} read refused by Fusion: Validation failed")
+            rows = [{"part_object_id": 10, "name": "LCSC", "value": "C31850"},
+                    {"part_object_id": 11, "name": "LCSC", "value": "C31850"},
+                    {"part_object_id": 11, "name": "DNP", "value": "1"}]
+            if entity_type == "electronics.Attribute":
+                [flt] = obj["filters"]  # the old entity answers only when scoped
+                rows = [r for r in rows if r["part_object_id"] == flt["value"]]
+            return rows
+        raise AssertionError(entity_type)
+
+
+def test_attributes_come_from_one_partattribute_read_on_2707_1_23():
+    bridge = _AttrBridge({"electronics.PartAttribute"})
+    _, parts = extract_schematic(bridge)
+    assert [p.jlc_code for p in parts] == ["C31850", "C31850"]
+    assert parts[1].attributes == {"LCSC": "C31850", "DNP": "1"}
+    assert bridge.reads.count("electronics.PartAttribute") == 1
+    assert "electronics.Attribute" not in bridge.reads  # the removed entity is never asked
+
+
+def test_attributes_fall_back_to_the_scoped_read_on_an_older_build():
+    bridge = _AttrBridge({"electronics.Attribute"})
+    _, parts = extract_schematic(bridge)
+    assert [p.jlc_code for p in parts] == ["C31850", "C31850"]
+    assert bridge.reads.count("electronics.Attribute") == 2  # one per part
+
+
+def test_unreadable_attributes_are_an_error_not_an_empty_bom():
+    # The 2707.1.23 regression: electronics.Attribute was refused, the refusal
+    # read as "no rows", and every part lost its LCSC code without a word.
+    with pytest.raises(BridgeError, match="part attributes are not readable"):
+        extract_schematic(_AttrBridge(set()))
+
+
+def test_a_refused_read_raises_instead_of_reading_as_empty(monkeypatch):
+    from hendley.ingestion.fusion.bridge import FusionBridge
+
+    bridge = FusionBridge(host="127.0.0.1")
+    monkeypatch.setattr(bridge, "call_tool", lambda name, args: {
+        "error": "Validation failed with 2 error(s): Failed to match against any enum values."})
+    with pytest.raises(BridgeError, match="electronics.Attribute read refused"):
+        bridge.read("electronics.Attribute")
+    monkeypatch.setattr(bridge, "call_tool", lambda name, args: {"items": []})
+    assert bridge.read("electronics.Board") == {"items": []}  # empty stays empty

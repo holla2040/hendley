@@ -112,7 +112,7 @@ class FakeBridge:
         if entity == "electronics.Package":
             return [{"object_id": 50, "name": "SO16",
                      "headline": "Small Outline package 150 mil"}]
-        if entity == "electronics.Attribute":
+        if entity == "electronics.PartAttribute":
             return []
         if entity == "electronics.Element":
             return [{"object_id": 30, "name": "U1", "x": 1, "y": 2, "angle": 0,

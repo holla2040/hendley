@@ -115,10 +115,9 @@ class FakeBridge:
         if entity_type == "electronics.Device":
             return [{"object_id": 100, "package_object_id": 412},
                     {"object_id": 101, "package_object_id": 415}]
-        if entity_type == "electronics.Attribute":
-            [flt] = obj["filters"]
-            return ([{"name": "LCSC", "value": "C31850"}] if flt["value"] == 10
-                    else [{"name": "DNP", "value": "1"}])
+        if entity_type == "electronics.PartAttribute":  # unscoped, as on 2707.1.23
+            return [{"part_object_id": 10, "name": "LCSC", "value": "C31850"},
+                    {"part_object_id": 11, "name": "DNP", "value": "1"}]
         if entity_type == "electronics.Element":
             return [{"object_id": 30, "name": "R1", "x": 1.0, "y": 2.0, "angle": 0,
                      "mirror": 0, "populate": 1, "package_object_id": 50},
@@ -324,10 +323,6 @@ class MysteryBridge(FakeBridge):
         if entity_type == "electronics.Device":
             return super().read_all(entity_type, obj) + [
                 {"object_id": 102, "package_object_id": 470}]
-        if entity_type == "electronics.Attribute":
-            [flt] = obj["filters"]
-            if flt["value"] == 12:
-                return []
         if entity_type == "electronics.Element":
             return super().read_all(entity_type, obj) + [
                 {"object_id": 32, "name": "C7", "x": 9.0, "y": 9.0, "angle": 0,
@@ -589,10 +584,6 @@ class TwoMysteryBridge(MysteryBridge):
     """C7 (47u/50V on C-E-5) plus D6: a diode with NO value, on D-SOD323."""
 
     def read_all(self, entity_type, obj=None, page=1000):
-        if entity_type == "electronics.Attribute":
-            [flt] = obj["filters"]
-            if flt["value"] in (12, 13):
-                return []
         if entity_type == "electronics.Part":
             return super().read_all(entity_type, obj) + [
                 {"object_id": 13, "name": "D6", "value": "",

@@ -178,7 +178,14 @@ class FusionBridge:
         args: dict = {"entity_type": entity_type}
         if obj:
             args["object"] = obj
-        return self.call_tool("fusion_mcp_electronics_read", args)
+        payload = self.call_tool("fusion_mcp_electronics_read", args)
+        # A refused read answers {"error": "..."} with no "items" (measured on
+        # 2707.1.23: the removed entity electronics.Attribute "Failed to match
+        # against any enum values"). Treated as rows it reads as an empty
+        # table, and every part silently loses its LCSC code.
+        if isinstance(payload, dict) and payload.get("error") and "items" not in payload:
+            raise BridgeError(f"{entity_type} read refused by Fusion: {payload['error']}")
+        return payload
 
     def read_all(self, entity_type: str, obj: dict | None = None, page: int = 1000) -> list[dict]:
         """Read every row of an entity: loop offsets until an empty batch."""

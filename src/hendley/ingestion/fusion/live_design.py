@@ -11,8 +11,10 @@ extraction into JLCPCB order files is the provider adapter's job
 
 Extraction rules (verified live, documented in ``docs/fusion-notes.md``):
 
-- ``electronics.Attribute`` reads MUST be scoped by ``part_object_id`` —
-  unscoped reads return empty, not an error.
+- Part attributes come from ``electronics.PartAttribute`` (one unscoped
+  read). Fusion 2707.1.23 removed ``electronics.Attribute``; on builds that
+  still have it, its reads MUST be scoped by ``part_object_id`` — unscoped
+  reads return empty, not an error. See :func:`read_part_attributes`.
 - GND/supply pseudo-parts (their library device carries **no footprint** —
   ``electronics.Device.package_object_id`` = 0) and the title-block / logo
   part (``U$…`` with no LCSC/MPN) are excluded. Only the 2D footprint
@@ -172,6 +174,49 @@ def ensure_board(bridge: FusionBridge) -> None:
         _switch(bridge, "EDIT .brd;", "electronics.Board")
 
 
+def read_part_attributes(bridge: FusionBridge, part_rows: list[dict]) -> dict:
+    """Every part's attributes, as ``{part object_id: {name: value}}``.
+
+    Fusion 2707.1.23 removed ``electronics.Attribute`` from the read tool; its
+    replacement ``electronics.PartAttribute`` reads unscoped, so one call
+    covers the design (132 rows in 32 ms on a 52-part board, and equal to
+    ``Part.attributes`` on all of them). Builds without ``PartAttribute`` keep
+    the old read: ``electronics.Attribute``, one call per part, because that
+    one returns nothing unless scoped by ``part_object_id``.
+
+    Both refused is an error, never an empty answer: a design read without
+    its attributes has no LCSC code, no MPN and no DNP flag, and looks exactly
+    like a design that never had them.
+    """
+    try:
+        rows = bridge.read_all("electronics.PartAttribute")
+        refused = None
+    except Exception as exc:  # noqa: BLE001 — an older build; try the old entity
+        rows, refused = [], exc
+    out: dict = {}
+    for a in rows:
+        out.setdefault(a.get("part_object_id"), {})[a["name"]] = a["value"]
+    if out:
+        return out
+    try:
+        for row in part_rows:
+            attr_rows = bridge.read_all(
+                "electronics.Attribute",
+                {"filters": [{"property": "part_object_id", "op": "eq",
+                              "value": row["object_id"]}]},
+            )
+            if attr_rows:
+                out[row["object_id"]] = {a["name"]: a["value"] for a in attr_rows}
+    except Exception as exc:  # noqa: BLE001
+        if refused is not None:
+            raise BridgeError(
+                "part attributes are not readable on this Fusion build: "
+                f"electronics.PartAttribute failed ({refused}) and "
+                f"electronics.Attribute failed ({exc})") from exc
+        return {}  # PartAttribute answered: the design simply has no attributes
+    return out
+
+
 def extract_schematic(bridge: FusionBridge) -> tuple[str, list[DesignPart]]:
     """Read the open design's name and real parts (schematic must be current first)."""
     part_rows = bridge.read_all("electronics.Part")
@@ -259,13 +304,10 @@ def extract_schematic(bridge: FusionBridge) -> tuple[str, list[DesignPart]]:
         # A URN is the minimum stable global identity. Names alone are local.
         return out if out.get("deviceSetUrn") else None
     device_rows = {d["object_id"]: d for d in devices}
+    part_attrs = read_part_attributes(bridge, part_rows)
     parts: list[DesignPart] = []
     for row in part_rows:
-        attr_rows = bridge.read_all(
-            "electronics.Attribute",
-            {"filters": [{"property": "part_object_id", "op": "eq", "value": row["object_id"]}]},
-        )
-        attrs = {a["name"]: a["value"] for a in attr_rows}
+        attrs = part_attrs.get(row["object_id"], {})
         has_footprint = device_footprint.get(row.get("device_object_id"), False)
         if not is_pseudo_part(row, attrs, has_footprint):
             device = device_rows.get(row.get("device_object_id"), {})

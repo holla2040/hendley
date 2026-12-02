@@ -108,7 +108,7 @@ def test_live_fusion_joins_deviceset_library_identity():
                                            "library_version": 580,
                                            "locally_modified": 0}],
                 "electronics.Package": [{"object_id": 4, "name": "SOT23-3"}],
-                "electronics.Attribute": [],
+                "electronics.PartAttribute": [],
             }
             return rows[entity]
 
