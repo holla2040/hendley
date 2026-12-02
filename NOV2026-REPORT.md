@@ -305,3 +305,18 @@ they are re-read with numbers. User answers stay.
 9. In the app, Refresh and look for the "Board check" card on the overview. It
    appears only when there are warnings; on any freshly opened design there
    will be at least the DRC-not-run line.
+
+## 8. Live checks, 2026-12-02 (after the dialog was cleared)
+
+Run from the main session on `temp` (hub project `tmp`), schematic tab active, one design open.
+
+| check | result |
+|---|---|
+| `bridge-check.py` | First run: **FAIL**. The wrong-design guard rejected the right design: after the Fusion restart the object model names the drawing `temp sch` while the rows say `temp sch.sch`. Fixed in `bcd50e8` (compare names without folder/extension). Re-run: all PASS, 34 of 52 parts carry attributes, 28 with an LCSC code. |
+| `hendley pcba --no-verify` | PASS: 33 parts, 33 placements; `bom.csv` 19 lines with every LCSC code present (the 1.23 bug is fixed live), `cpl.csv` 27 placements. Preflight warned only "DRC has not been run". |
+| `scripts/reader_parity.py` | First run: bom.csv identical, **cpl.csv differed**: the script reader rounded to 6 decimals and printed `8.0` where the live rows print `8`. Fixed in `bcd50e8`. Re-run: **bom.csv and cpl.csv byte-identical**. The script reader took 0.09 s against the row reader's 1.35 s. The golden-fixture test now expects the live integer form (the fixture holds `8.0`). |
+| `read_preflight` | Matches section 7 item 6: 0 airwires, the two approved Board Outline Clearance errors, "DRC not run". |
+| `library_lookup` | Works for `text` and `package` (rows returned). `mpn` and `lcsc` return 0 rows for the section 7 parts: the library index evidently doesn't carry those attributes. |
+| Refresh, `approve_part` | Not run (app UI). |
+
+Tests: 419 pass.
