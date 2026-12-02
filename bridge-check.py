@@ -18,6 +18,34 @@ from hendley.ingestion.fusion.bridge import (  # noqa: E402
     BridgeError,
     FusionBridge,
 )
+from hendley.ingestion.fusion.live_design import read_part_attributes  # noqa: E402
+from hendley.ingestion.fusion.object_model import (  # noqa: E402
+    active_context,
+    check_rows_match_active_design,
+)
+
+
+def check_attributes(bridge: FusionBridge, parts: list[dict]) -> None:
+    """Attributes are where the LCSC codes live. Fusion 2707.1.23 removed the
+    entity they were read from, and every other check here still passed."""
+    attrs = read_part_attributes(bridge, parts)  # raises when Fusion refuses both reads
+    coded = sum(1 for a in attrs.values() if a.get("LCSC"))
+    print(f"PASS  part attributes readable ({len(attrs)} of {len(parts)} parts carry "
+          f"attributes, {coded} with an LCSC code)")
+
+
+def check_design(bridge: FusionBridge) -> None:
+    """Say which design Fusion has active, and refuse another design's rows."""
+    ctx = active_context(bridge)
+    if not ctx:
+        print("WARN  script channel did not answer; cannot confirm which design was read")
+        return
+    print(f"INFO  Fusion {ctx.get('fusionVersion')}, active document "
+          f"'{ctx.get('activeDocument')}' ({ctx.get('activeKind')})")
+    schematics = bridge.read_all("electronics.Schematic")
+    check_rows_match_active_design(
+        bridge, "schematic", schematics[0].get("name") if schematics else None)
+    print("PASS  rows come from the active design")
 
 
 def parse_args() -> argparse.Namespace:
@@ -73,6 +101,8 @@ def main() -> int:
                     f"schematic read was empty ({len(sheets)} sheets, {len(parts)} parts)"
                 )
             print(f"PASS  schematic read returned {len(sheets)} sheets and {len(parts)} parts")
+            check_design(bridge)
+            check_attributes(bridge, parts)
         else:
             sheets = bridge.read_all("electronics.Sheet")
             if not sheets or not parts:
@@ -80,6 +110,8 @@ def main() -> int:
                     f"schematic read was empty ({len(sheets)} sheets, {len(parts)} parts)"
                 )
             print(f"PASS  schematic read returned {len(sheets)} sheets and {len(parts)} parts")
+            check_design(bridge)
+            check_attributes(bridge, parts)
 
             command = bridge.run_eagle("BOARD;")
             if not command.get("success"):
