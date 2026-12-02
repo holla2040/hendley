@@ -111,7 +111,7 @@ Started on Linux, continuing on Windows/WSL where Fusion runs. Design:
   SpecKey acceptance regardless of numeric confidence.
 - Test baseline: **418 passing** on `Nov2026` (2026-12-01; 378 before that
   branch's work). `ruff check .` with the venv's Ruff reported 72 findings
-  before the branch and 77 after; none were fixed or investigated.
+  before the branch and 79 after; none were fixed or investigated.
 
 ## Known limitations
 
