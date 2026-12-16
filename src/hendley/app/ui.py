@@ -1767,9 +1767,11 @@ function placementHtml(i) {
   const p = (S.placements || []).find(
     pl => l.designators.includes(pl.designator));
   if (!p) return "";
-  const c = S.rotations.find(r =>
-    (r.lcsc && l.ref && r.lcsc === l.ref) ||
-    (r.footprint && r.footprint === p.footprint));
+  // same rule as rotation_for() in order_files.py: a correction that names a
+  // footprint applies only to that footprint
+  const c = S.rotations.find(r => (r.footprint && p.footprint)
+    ? r.footprint === p.footprint
+    : (r.lcsc && l.ref && r.lcsc === l.ref));
   const off = c ? (c.rotationOffsetDeg || 0) : 0;
   const ships = ((Number(p.angle) || 0) + off) % 360;
   const opts = [0, 90, 180, 270].map(d =>

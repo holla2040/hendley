@@ -154,12 +154,22 @@ flagged; JLC's uploader lists them unmatched and you leave them unselected.
 Some library footprints are drawn with a zero-orientation different from what
 JLC's feeder data expects — those parts need the same manual rotation in JLC's
 order preview on **every** order. `data/cpl-rotations.json` records each fix
-once, keyed by **part identity** (LCSC code or library footprint name — never
-the designator: the flaw belongs to the library model and follows the part into
-every design that uses it). `hendley pcba` adds each matched part's
+once, keyed by **library footprint name** (never the designator: the flaw belongs
+to the library model and follows it into every design that uses it). An entry
+that names a footprint applies only to that footprint, even if it also has an
+LCSC code; the code decides only when no footprint is recorded. `hendley pcba` adds each matched part's
 `rotationOffsetDeg` (positive = counterclockwise, JLC's convention) to its board
 angle. When a part needs hand-rotating in the preview, add an entry — it never
 needs fixing again.
+
+**Redrawn diode and LED footprints need no correction.** From `holla` library
+version 797 they have the cathode on the left at 0°, which is JLC's convention:
+`D-SMA-DO214AC`, `D-SMB-DO214AA`, `D-SMC-DO214AB`, `D-SMP-DO220AA`, `D-SOD-123`,
+`D-SOD-323`, `D-SOD-523`, `D-0603`, `LED-0603-CHIP`, `LED-0805-CHIP`. Confirmed in
+JLC's order preview on 2026-12-16 for `D-SMA-DO214AC` (C2837271) and
+`LED-0603-CHIP` (C965799), at 0° and 90°; the others share the layout but have not
+been previewed. **Keep the old entries** (`D-SOD123`, `DO-214AC(SMA)`, `D-SOD323`):
+boards made before then still use those footprints.
 
 Known caveat: `Mid X`/`Mid Y` is the footprint **origin** (not the part
 centroid), relative to the board origin — JLC's preview normally normalizes

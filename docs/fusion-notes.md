@@ -665,8 +665,8 @@ stock check. **Run the command; don't rebuild this pipeline by hand.** One stand
 records per-footprint rotation corrections — some library footprints are drawn
 with a zero-orientation that differs from JLC's feeder expectation, so those
 parts need the same hand-rotate in JLC's order preview on *every* submission.
-Corrections are keyed by **LCSC code or library footprint name** (never
-designator — the error is a property of the library model and follows the part
-across designs); `rotationOffsetDeg` is **positive = counterclockwise** (JLC's
+Corrections are keyed by **library footprint name**, or by LCSC code when no
+footprint is recorded (never designator — the error is a property of the library
+model and follows it across designs); `rotationOffsetDeg` is **positive = counterclockwise** (JLC's
 convention); applied as `(angle + offset) % 360`. When the user reports a part
 needed rotating in the preview, add an entry.

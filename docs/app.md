@@ -248,7 +248,7 @@ your mind is one edit away.
   clean export. A part DNP'd in the schematic stays Fusion's call — the app
   won't un-DNP it.
 - **Placement (CPL)** in each panel edits `data/cpl-rotations.json` — set a
-  rotation correction once (keyed by footprint/LCSC, never designator) and
+  rotation correction once (keyed by footprint, never designator) and
   every later export applies it (details:
   [CPL rotation corrections](cli.md#cpl-rotation-corrections-datacpl-rotationsjson)).
 - **Export BOM/CPL** in the title bar stays disabled until every row is

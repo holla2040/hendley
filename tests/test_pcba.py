@@ -268,6 +268,23 @@ def test_rotation_correction_matches_lcsc_or_footprint_and_wraps():
     assert applied[0]["designator"] == "D6" and applied[0]["rawAngle"] == 300
 
 
+def test_redrawn_footprint_does_not_inherit_the_old_correction():
+    corrections = [
+        {"lcsc": "C19077439", "footprint": "D-SOD323", "rotationOffsetDeg": 180},
+        {"lcsc": "C970025", "rotationOffsetDeg": 270},
+    ]
+    assert rotation_for(corrections, "C19077439", "D-SOD323")["rotationOffsetDeg"] == 180
+    assert rotation_for(corrections, "C19077439", "D-SOD-323") is None
+    # another part on the old footprint still gets the footprint's correction
+    assert rotation_for(corrections, "C1", "D-SOD323")["rotationOffsetDeg"] == 180
+    # an entry with no footprint is still keyed by the code alone
+    assert rotation_for(corrections, "C970025", "ANY")["rotationOffsetDeg"] == 270
+
+    part, placement = _r("D5", "C19077439", angle=90, footprint="D-SOD-323")
+    rows, applied = build_cpl_rows([part], [placement], corrections)
+    assert rows[0]["Rotation"] == 90 and applied == []
+
+
 def test_load_rotations_missing_db_is_empty(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)  # nothing to walk up to
     assert load_rotations() == []

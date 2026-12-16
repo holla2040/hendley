@@ -10,8 +10,8 @@ CPL rotation corrections
 Some library footprints are drawn with a zero-orientation that differs from
 what JLC's feeders expect, so those parts need the same hand-rotation in JLC's
 order preview on every submission. ``data/cpl-rotations.json`` (in the repo)
-records each correction once, keyed by part identity — LCSC code or library
-footprint name, never designator — and ``build_cpl_rows`` applies it:
+records each correction once, keyed by library footprint name (LCSC code when
+no footprint is recorded), never designator — and ``build_cpl_rows`` applies it:
 ``rotation = (angle + rotationOffsetDeg) % 360``, positive = counterclockwise
 (JLC's convention).
 """
@@ -55,9 +55,20 @@ def load_rotations(path: str | Path | None = None) -> list[dict]:
 
 
 def rotation_for(corrections: list[dict], jlc_code: str | None, footprint: str | None) -> dict | None:
-    """Match a correction by part identity: LCSC code or library footprint name."""
+    """Match a correction by library footprint name, else by LCSC code.
+
+    The error belongs to the footprint's drawing, so a correction that names a
+    footprint applies only to that footprint. A redrawn footprint gets a new
+    name and must not inherit the old one's correction through the part's LCSC
+    code: C19077439 needs 180 degrees on ``D-SOD323`` and none on
+    ``D-SOD-323``. The LCSC code decides only when the correction or the
+    placement has no footprint.
+    """
     for c in corrections:
-        if (jlc_code and c.get("lcsc") == jlc_code) or (footprint and c.get("footprint") == footprint):
+        if footprint and c.get("footprint"):
+            if c["footprint"] == footprint:
+                return c
+        elif jlc_code and c.get("lcsc") == jlc_code:
             return c
     return None
 
