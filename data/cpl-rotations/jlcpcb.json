@@ -186,8 +186,8 @@
       "partOnly": true,
       "rotationOffsetDeg": 270,
       "seen": "2026-12-16",
-      "confirmed": "worked-out",
-      "verified": "2026-12-16 steinmetz-jlc-ic-test order preview, U7, U8 at board 0 and 90: orientation measured there; the 270 is worked out from it and has not been uploaded again"
+      "confirmed": "as-shipped",
+      "verified": "2026-12-16 steinmetz-jlc-sot4-test order preview, U5, U6, uploaded with this correction applied, board 0 and 90: JLC showed the part right, pin 1 marks matched and the leads were on the pads"
     },
     {
       "lcsc": "C2678753",
@@ -637,6 +637,36 @@
       "seen": "2026-12-16",
       "confirmed": "as-shipped",
       "verified": "2026-12-16 steinmetz-jlc-f15-test order preview, uploaded again with this correction applied, board 0 and 90: JLC showed the part right. The leads fit the pads at 0 as well, so a wrong angle cannot be seen from the fit: check pin 1"
+    },
+    {
+      "lcsc": "C20526",
+      "mpn": "MMBT3904",
+      "footprint": "SOT-23-3",
+      "partOnly": true,
+      "rotationOffsetDeg": 270,
+      "verified": "2026-12-16 steinmetz-jlc-sot4-test order preview, Q1, Q2, uploaded with this correction applied, board 0 and 90: JLC showed the part right, pin 1 marks matched and the leads were on the pads. holla library version 835 renamed SOT23-3 to this, same pads and angle",
+      "seen": "2026-12-16",
+      "confirmed": "as-shipped"
+    },
+    {
+      "lcsc": "C82942",
+      "mpn": "ME6211C33M5G",
+      "footprint": "SOT-23-5",
+      "partOnly": true,
+      "rotationOffsetDeg": 0,
+      "verified": "2026-12-16 steinmetz-jlc-sot4-test order preview, U1, U2, uploaded with this correction applied, board 0 and 90: JLC showed the part right, pin 1 marks matched and the leads were on the pads. holla library version 835 renamed SOT23-5 to this, same pads and angle",
+      "seen": "2026-12-16",
+      "confirmed": "as-shipped"
+    },
+    {
+      "lcsc": "C84817",
+      "mpn": "MT3608",
+      "footprint": "SOT-23-6",
+      "partOnly": true,
+      "rotationOffsetDeg": 0,
+      "verified": "2026-12-16 steinmetz-jlc-sot4-test order preview, U3, U4, uploaded with this correction applied, board 0 and 90: JLC showed the part right, pin 1 marks matched and the leads were on the pads. holla library version 835 redrew SOT95P280X145-6N turned +90 under this name; the old drawing needs 270",
+      "seen": "2026-12-16",
+      "confirmed": "as-shipped"
     }
   ]
 }
