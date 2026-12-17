@@ -674,7 +674,9 @@
       "footprint": "DPAK-TO252",
       "partOnly": true,
       "rotationOffsetDeg": 90,
-      "verified": "2026-12-16 steinmetz-jlc-power-test order preview, Q1, Q2, uploaded with no correction, board 0 and 90: orientation measured there; the 90 is worked out from it and has not been uploaded again. Not yet checked by a person"
+      "verified": "2026-12-16 steinmetz-jlc-power-test-2 order preview, Q1, Q2, uploaded with this correction applied, board 0 and 90: JLC showed the tab and pin 1 right. Position not corrected: JLC draws the part 1.0 mm toward the tab, so the leads just touch or miss their pads by up to 0.2 mm; the footprint is centred on its pads",
+      "seen": "2026-12-16",
+      "confirmed": "as-shipped"
     },
     {
       "lcsc": "C28969",
@@ -682,7 +684,9 @@
       "footprint": "DPAK-TO252",
       "partOnly": true,
       "rotationOffsetDeg": 90,
-      "verified": "2026-12-16 steinmetz-jlc-power-test order preview, Q3, Q4, uploaded with no correction, board 0 and 90: orientation measured there; the 90 is worked out from it and has not been uploaded again. Not yet checked by a person"
+      "verified": "2026-12-16 steinmetz-jlc-power-test-2 order preview, Q3, Q4, uploaded with this correction applied, board 0 and 90: JLC showed the tab and pin 1 right. Position not corrected: JLC draws the part 1.0 mm toward the tab, so the leads just touch or miss their pads by up to 0.2 mm; the footprint is centred on its pads",
+      "seen": "2026-12-16",
+      "confirmed": "as-shipped"
     },
     {
       "lcsc": "C55509",
@@ -690,7 +694,9 @@
       "footprint": "DPAK-TO252",
       "partOnly": true,
       "rotationOffsetDeg": 0,
-      "verified": "2026-12-16 steinmetz-jlc-power-test order preview, U1, U2, uploaded with no correction, board 0 and 90: JLC showed the part right. Not yet checked by a person"
+      "verified": "2026-12-16 steinmetz-jlc-power-test-2 order preview, U1, U2, uploaded with this correction applied, board 0 and 90: JLC showed the tab and pin 1 right. Position not corrected: JLC draws the part 1.0 mm toward the tab, so the leads just touch or miss their pads by up to 0.2 mm; the footprint is centred on its pads",
+      "seen": "2026-12-16",
+      "confirmed": "as-shipped"
     },
     {
       "lcsc": "C15077",
@@ -698,7 +704,9 @@
       "footprint": "D2PAK-TO263-3",
       "partOnly": true,
       "rotationOffsetDeg": 90,
-      "verified": "2026-12-16 steinmetz-jlc-power-test order preview, U3, U4, uploaded with no correction, board 0 and 90: orientation measured there; the 90 is worked out from it and has not been uploaded again. Angle only: the part also sat 4.9 mm toward the tab, because the footprint's origin is the centre of the tab pad; a rotation correction cannot fix that. Not yet checked by a person"
+      "verified": "2026-12-16 steinmetz-jlc-power-test-2 order preview, U3, U4, uploaded with this correction applied, board 0 and 90: JLC showed the tab and pin 1 right. The footprint's origin is the middle of the pads from holla library version 845; the leads are on their pads, with the part 1.2 mm toward the tab. Before 845 the origin was the centre of the tab pad and the part sat 4.9 mm toward the tab",
+      "seen": "2026-12-16",
+      "confirmed": "as-shipped"
     },
     {
       "lcsc": "C347421",
@@ -706,7 +714,9 @@
       "footprint": "D2PAK-TO263-5",
       "partOnly": true,
       "rotationOffsetDeg": 270,
-      "verified": "2026-12-16 steinmetz-jlc-power-test order preview, U5, U6, uploaded with no correction, board 0 and 90: orientation measured there; the 270 is worked out from it and has not been uploaded again. Not yet checked by a person"
+      "verified": "2026-12-16 steinmetz-jlc-power-test-2 order preview, U5, U6, uploaded with this correction applied, board 0 and 90: JLC showed the tab and pin 1 right. C73018 on this footprint needs 90: JLC's two models are 180 apart",
+      "seen": "2026-12-16",
+      "confirmed": "as-shipped"
     },
     {
       "lcsc": "C73018",
@@ -714,7 +724,9 @@
       "footprint": "D2PAK-TO263-5",
       "partOnly": true,
       "rotationOffsetDeg": 90,
-      "verified": "2026-12-16 steinmetz-jlc-power-test order preview, U7, U8, uploaded with no correction, board 0 and 90: orientation measured there; the 90 is worked out from it and has not been uploaded again. Not yet checked by a person"
+      "verified": "2026-12-16 steinmetz-jlc-power-test-2 order preview, U7, U8, uploaded with this correction applied, board 0 and 90: JLC showed the tab and pin 1 right. C347421 on this footprint needs 270: JLC's two models are 180 apart",
+      "seen": "2026-12-16",
+      "confirmed": "as-shipped"
     },
     {
       "lcsc": "C842818",
@@ -722,7 +734,9 @@
       "footprint": "SOT-89",
       "partOnly": true,
       "rotationOffsetDeg": 270,
-      "verified": "2026-12-16 steinmetz-jlc-power-test order preview, Q5, Q6, uploaded with no correction, board 0 and 90: orientation measured there; the 270 is worked out from it and has not been uploaded again. Not yet checked by a person"
+      "verified": "2026-12-16 steinmetz-jlc-power-test-2 order preview, Q5, Q6, uploaded with this correction applied, board 0 and 90: JLC showed the tab and pin 1 right",
+      "seen": "2026-12-16",
+      "confirmed": "as-shipped"
     },
     {
       "lcsc": "C668878",
@@ -730,7 +744,9 @@
       "footprint": "SOT-223",
       "partOnly": true,
       "rotationOffsetDeg": 270,
-      "verified": "2026-12-16 steinmetz-jlc-power-test order preview, Q7, Q8, uploaded with no correction, board 0 and 90: orientation measured there; the 270 is worked out from it and has not been uploaded again. Not yet checked by a person"
+      "verified": "2026-12-16 steinmetz-jlc-power-test-2 order preview, Q7, Q8, uploaded with this correction applied, board 0 and 90: JLC showed the tab and pin 1 right",
+      "seen": "2026-12-16",
+      "confirmed": "as-shipped"
     }
   ]
 }
