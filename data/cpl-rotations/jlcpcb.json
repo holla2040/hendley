@@ -52,12 +52,30 @@
     {
       "footprint": "IC-SOIC-8",
       "rotationOffsetDeg": 270,
-      "verified": "Worked out, not yet seen in JLC's preview on IC-SOIC-8 itself. From the 2026-12-16 steinmetz-jlc-ic-test placement preview (U9, U10, LM358DR2G C7950) on the older SO08 footprint: JLC's pin 1 matched the board at 0 and 90 with no correction, so JLC holds the part with pin 1 at lower-left. IC-SOIC-8 (holla library version 805) has pin 1 at upper-left at 0, counting down, which makes the offset 270"
+      "verified": "2026-12-16 steinmetz-jlc-soic-test order preview (U1 board 0, U2 board 90, LM358DR2G C7950), with this correction applied: JLC's pin-1 dot and the dot on the body were at the board's pin-1 mark, leads on the pads. Replaces SO08, which needs no correction"
     },
     {
       "footprint": "IC-SOIC-16",
       "rotationOffsetDeg": 270,
-      "verified": "Worked out, not yet seen in JLC's preview on IC-SOIC-16 itself. From the 2026-12-16 steinmetz-jlc-ic-test placement preview (U11, U12, MAX3232CSE+T C7258) on the older IC-SO16 footprint: JLC's pin 1 matched the board at 0 and 90 with no correction, so JLC holds the part with pin 1 at lower-left. IC-SOIC-16 (holla library) has pin 1 at upper-left at 0, which makes the offset 270"
+      "verified": "2026-12-16 steinmetz-jlc-soic-test order preview (U3 board 0, U4 board 90, MAX3232CSE+T C7258), with this correction applied: JLC's pin-1 dot and the dot on the body were at the board's pin-1 mark, leads on the pads. Replaces IC-SO16, which needs no correction"
+    },
+    {
+      "footprint": "IC-SSOP-28",
+      "rotationOffsetDeg": 270,
+      "verified": "2026-12-16 steinmetz-jlc-28-test order preview, uploaded with no correction at board 0 and 90: FT232RL C8690 (U5, U6), MCP23017-E/SS C506653 (U7, U8), PCM2900CDBR C180425 (U9, U10). JLC's pin 1 was at lower-left with the leads crosswise to the pads, where the footprint has pin 1 at upper-left. The 270 is worked out from that and has not been uploaded again with the correction applied"
+    },
+    {
+      "footprint": "IC-TSSOP-28",
+      "rotationOffsetDeg": 270,
+      "verified": "2026-12-16 steinmetz-jlc-28-test order preview, uploaded with no correction at board 0 and 90: SC16IS752IPW C57156 (U3, U4). JLC's pin 1 was at lower-left with the leads crosswise to the pads, where the footprint has pin 1 at upper-left. The 270 is worked out from that and has not been uploaded again with the correction applied. PCA9685PW differs: see its partOnly entry"
+    },
+    {
+      "lcsc": "C2678753",
+      "mpn": "PCA9685PW",
+      "footprint": "IC-TSSOP-28",
+      "partOnly": true,
+      "rotationOffsetDeg": 0,
+      "verified": "2026-12-16 steinmetz-jlc-28-test order preview, uploaded with no correction at board 0 and 90: U1, U2: JLC's pin 1 was at upper-left with the leads on the pads, the way the footprint is drawn, so this part needs no correction"
     }
   ]
 }
