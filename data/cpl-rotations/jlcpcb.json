@@ -437,6 +437,206 @@
       "seen": "2026-07-11",
       "confirmed": "worked-out",
       "verified": "2026-07-11 comet order preview, D6: JLC's cathode band was on the anode end. Corrected by hand there; the notes do not say the corrected angle was looked at again"
+    },
+    {
+      "footprint": "IC-SOIC-20W",
+      "rotationOffsetDeg": 270,
+      "verified": "2026-12-16 steinmetz-jlc-f15-test order preview, board 0 and 90, seen on SN74LS245DWR (C129580); other parts on this footprint are not checked"
+    },
+    {
+      "footprint": "IC-SOIC-24W",
+      "rotationOffsetDeg": 270,
+      "verified": "2026-12-16 steinmetz-jlc-f15-test order preview, board 0 and 90, seen on A3967SLBTR-T (C24908); other parts on this footprint are not checked"
+    },
+    {
+      "footprint": "IC-SOIC-28W",
+      "rotationOffsetDeg": 270,
+      "verified": "2026-12-16 steinmetz-jlc-f15-test order preview, board 0 and 90, seen on MCP23017-E/SO (C47023); other parts on this footprint are not checked"
+    },
+    {
+      "footprint": "IC-TSSOP-38",
+      "rotationOffsetDeg": 270,
+      "verified": "2026-12-16 steinmetz-jlc-f15-test order preview, board 0 and 90, seen on ADS8688IDBTR (C527390); other parts on this footprint are not checked"
+    },
+    {
+      "footprint": "IC-SMD-4",
+      "rotationOffsetDeg": 270,
+      "verified": "2026-12-16 steinmetz-jlc-f15-test order preview, board 0 and 90, seen on LTV-817S-TA1-C (C109227); other parts on this footprint are not checked"
+    },
+    {
+      "footprint": "IC-SOIC-8-EP",
+      "rotationOffsetDeg": 270,
+      "verified": "2026-12-16 steinmetz-jlc-f15-test order preview, board 0 and 90, seen on LM22674MRX-ADJ/NOPB (C132193); other parts on this footprint are not checked"
+    },
+    {
+      "footprint": "IC-TSSOP-16-EP",
+      "rotationOffsetDeg": 270,
+      "verified": "2026-12-16 steinmetz-jlc-f15-test order preview, board 0 and 90, seen on LM46002PWPR (C79086); other parts on this footprint are not checked"
+    },
+    {
+      "footprint": "IC-TSSOP-20-EP",
+      "rotationOffsetDeg": 270,
+      "verified": "2026-12-16 steinmetz-jlc-f15-test order preview, board 0 and 90, seen on LTC3106EFE#PBF (C684032); other parts on this footprint are not checked"
+    },
+    {
+      "footprint": "IC-SSOP-24-EP",
+      "rotationOffsetDeg": 270,
+      "verified": "2026-12-16 steinmetz-jlc-f15-test order preview, board 0 and 90, seen on VNQ5160KTR-E (C2680353); other parts on this footprint are not checked"
+    },
+    {
+      "footprint": "IC-DFN-10-3X3",
+      "rotationOffsetDeg": 270,
+      "verified": "2026-12-16 steinmetz-jlc-f15-test order preview, board 0 and 90, seen on LTC4079IDD#TRPBF (C687269); other parts on this footprint are not checked"
+    },
+    {
+      "lcsc": "C129580",
+      "mpn": "SN74LS245DWR",
+      "footprint": "IC-SOIC-20W",
+      "partOnly": true,
+      "rotationOffsetDeg": 270,
+      "seen": "2026-12-16",
+      "confirmed": "as-shipped",
+      "verified": "2026-12-16 steinmetz-jlc-f15-test order preview, uploaded again with this correction applied, board 0 and 90: JLC showed the part right, pin 1 taken from JLC's pink dot and the lead fit; no pin 1 mark was seen on the body"
+    },
+    {
+      "lcsc": "C24908",
+      "mpn": "A3967SLBTR-T",
+      "footprint": "IC-SOIC-24W",
+      "partOnly": true,
+      "rotationOffsetDeg": 270,
+      "seen": "2026-12-16",
+      "confirmed": "as-shipped",
+      "verified": "2026-12-16 steinmetz-jlc-f15-test order preview, uploaded again with this correction applied, board 0 and 90: JLC showed the part right. Stand-in for A3982SLBTR-T (C459277), which is not seen"
+    },
+    {
+      "lcsc": "C47023",
+      "mpn": "MCP23017-E/SO",
+      "footprint": "IC-SOIC-28W",
+      "partOnly": true,
+      "rotationOffsetDeg": 270,
+      "seen": "2026-12-16",
+      "confirmed": "as-shipped",
+      "verified": "2026-12-16 steinmetz-jlc-f15-test order preview, uploaded again with this correction applied, board 0 and 90: JLC showed the part right, pin 1 taken from JLC's pink dot and the lead fit; no pin 1 mark was seen on the body"
+    },
+    {
+      "lcsc": "C527390",
+      "mpn": "ADS8688IDBTR",
+      "footprint": "IC-TSSOP-38",
+      "partOnly": true,
+      "rotationOffsetDeg": 270,
+      "seen": "2026-12-16",
+      "confirmed": "as-shipped",
+      "verified": "2026-12-16 steinmetz-jlc-f15-test order preview, uploaded again with this correction applied, board 0 and 90: JLC showed the part right. Stand-in for MAX11060GUU+ (C1542940), which is not seen"
+    },
+    {
+      "lcsc": "C109227",
+      "mpn": "LTV-817S-TA1-C",
+      "footprint": "IC-SMD-4",
+      "partOnly": true,
+      "rotationOffsetDeg": 270,
+      "seen": "2026-12-16",
+      "confirmed": "as-shipped",
+      "verified": "2026-12-16 steinmetz-jlc-f15-test order preview, uploaded again with this correction applied, board 0 and 90: JLC showed the part right, pin 1 taken from JLC's pink dot and the lead fit; no pin 1 mark was seen on the body"
+    },
+    {
+      "lcsc": "C132193",
+      "mpn": "LM22674MRX-ADJ/NOPB",
+      "footprint": "IC-SOIC-8-EP",
+      "partOnly": true,
+      "rotationOffsetDeg": 270,
+      "seen": "2026-12-16",
+      "confirmed": "as-shipped",
+      "verified": "2026-12-16 steinmetz-jlc-f15-test order preview, uploaded again with this correction applied, board 0 and 90: JLC showed the part right"
+    },
+    {
+      "lcsc": "C79086",
+      "mpn": "LM46002PWPR",
+      "footprint": "IC-TSSOP-16-EP",
+      "partOnly": true,
+      "rotationOffsetDeg": 270,
+      "seen": "2026-12-16",
+      "confirmed": "as-shipped",
+      "verified": "2026-12-16 steinmetz-jlc-f15-test order preview, uploaded again with this correction applied, board 0 and 90: JLC showed the part right"
+    },
+    {
+      "lcsc": "C684032",
+      "mpn": "LTC3106EFE#PBF",
+      "footprint": "IC-TSSOP-20-EP",
+      "partOnly": true,
+      "rotationOffsetDeg": 270,
+      "seen": "2026-12-16",
+      "confirmed": "as-shipped",
+      "verified": "2026-12-16 steinmetz-jlc-f15-test order preview, uploaded again with this correction applied, board 0 and 90: JLC showed the part right, pin 1 taken from JLC's pink dot and the lead fit; no pin 1 mark was seen on the body"
+    },
+    {
+      "lcsc": "C2680353",
+      "mpn": "VNQ5160KTR-E",
+      "footprint": "IC-SSOP-24-EP",
+      "partOnly": true,
+      "rotationOffsetDeg": 270,
+      "seen": "2026-12-16",
+      "confirmed": "as-shipped",
+      "verified": "2026-12-16 steinmetz-jlc-f15-test order preview, uploaded again with this correction applied, board 0 and 90: JLC showed the part right. Stand-in for VNQ5050AK-E (C1556767), which is not seen"
+    },
+    {
+      "lcsc": "C687269",
+      "mpn": "LTC4079IDD#TRPBF",
+      "footprint": "IC-DFN-10-3X3",
+      "partOnly": true,
+      "rotationOffsetDeg": 270,
+      "seen": "2026-12-16",
+      "confirmed": "as-shipped",
+      "verified": "2026-12-16 steinmetz-jlc-f15-test order preview, uploaded again with this correction applied, board 0 and 90: JLC showed the part right, pin 1 taken from JLC's pink dot and the body outline only; no pin 1 mark was seen on the body. Stand-in for LTC4079EDD (C580833), which is not seen"
+    },
+    {
+      "lcsc": "C10681",
+      "mpn": "ACS712ELCTR-20A-T",
+      "footprint": "IC-SOIC-8",
+      "partOnly": true,
+      "rotationOffsetDeg": 270,
+      "seen": "2026-12-16",
+      "confirmed": "as-shipped",
+      "verified": "2026-12-16 steinmetz-jlc-f15-test order preview, uploaded again with this correction applied, board 0 and 90: JLC showed the part right, pin 1 taken from JLC's pink dot and the lead fit; no pin 1 mark was seen on the body"
+    },
+    {
+      "lcsc": "C2832751",
+      "mpn": "PIC32MX795F512L-80I/PT",
+      "footprint": "IC-TQFP-100-12X12",
+      "partOnly": true,
+      "rotationOffsetDeg": 270,
+      "seen": "2026-12-16",
+      "confirmed": "as-shipped",
+      "verified": "2026-12-16 steinmetz-jlc-f15-test order preview, uploaded again with this correction applied, board 0 and 90: JLC showed the part right"
+    },
+    {
+      "lcsc": "C56742",
+      "mpn": "FT4232HL-Reel",
+      "footprint": "IC-LQFP-64-10X10",
+      "partOnly": true,
+      "rotationOffsetDeg": 0,
+      "seen": "2026-12-16",
+      "confirmed": "as-shipped",
+      "verified": "2026-12-16 steinmetz-jlc-f15-test order preview, uploaded with no correction, board 0 and 90: JLC showed the part right"
+    },
+    {
+      "lcsc": "C1520699",
+      "mpn": "ADS130E08IPAG",
+      "footprint": "IC-TQFP-64-10X10",
+      "partOnly": true,
+      "rotationOffsetDeg": 0,
+      "seen": "2026-12-16",
+      "confirmed": "as-shipped",
+      "verified": "2026-12-16 steinmetz-jlc-f15-test order preview, uploaded with no correction, board 0 and 90: JLC showed the part right"
+    },
+    {
+      "lcsc": "C33196",
+      "mpn": "PCA9306DCUR",
+      "footprint": "IC-VSSOP-8",
+      "partOnly": true,
+      "rotationOffsetDeg": 180,
+      "seen": "2026-12-16",
+      "confirmed": "as-shipped",
+      "verified": "2026-12-16 steinmetz-jlc-f15-test order preview, uploaded again with this correction applied, board 0 and 90: JLC showed the part right. The leads fit the pads at 0 as well, so a wrong angle cannot be seen from the fit: check pin 1"
     }
   ]
 }
