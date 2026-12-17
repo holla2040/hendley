@@ -100,6 +100,18 @@ def _fold(text) -> str:
     return str(text or "").strip().casefold()
 
 
+def _wiring(entry: dict, version: str, footprint: str | None) -> dict | None:
+    """The recorded pins for the footprint on the board. The version name decides
+    only between entries sharing a footprint, or when no footprint is known: an old
+    board can carry a footprint that was wired differently under the same version."""
+    found = entry["versions"]
+    if footprint:
+        found = [v for v in found if _fold(v["footprint"]) == _fold(footprint)]
+        if len(found) == 1:
+            return found[0]
+    return next((v for v in found if _fold(v["version"]) == _fold(version)), None)
+
+
 def _item(line: dict, flagged: list[dict]) -> dict | None:
     """The question this line raises, or None when its device is not flagged."""
     dev = line.get("libraryDevice") or library_device(line.get("libraryIdentity"))
@@ -108,8 +120,7 @@ def _item(line: dict, flagged: list[dict]) -> dict | None:
         if entry is None:
             return None
         name, version = entry["device"], str(dev.get("version") or "")
-        listed = next((v for v in entry["versions"]
-                       if _fold(v["version"]) == _fold(version)), None)
+        listed = _wiring(entry, version, line.get("footprint"))
         matched = "device"
     else:
         dev, matched = {}, "footprint"
@@ -176,10 +187,7 @@ def confirm(item: dict, *, via: str, today: str | None = None) -> dict:
         raise ValueError(f"{','.join(item['designators'])}: choose a part number before "
                          "confirming its pinout")
     path = pinout_dir() / "confirmed.json"
-    records = [r for r in _read_confirmed(path) if not (
-        r["code"] == item["code"] and r.get("device") == item["device"]
-        and r.get("version") == item["version"] and
-        r.get("matchedOn") == item["matchedOn"])]
+    records = [r for r in _read_confirmed(path) if not _same(r, item)]
     record = {"code": item["code"], "mpn": item.get("mpn") or item.get("designMpn"),
               "device": item["device"], "version": item["version"],
               "matchedOn": item["matchedOn"],

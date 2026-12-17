@@ -31,7 +31,9 @@ def folder(tmp_path, monkeypatch):
 
 
 def line(refs=("U1",), code="C6186", version="-SOT-223", device="VREG", **more):
-    return {"designators": list(refs), "comment": "3.3V", "footprint": version.lstrip("-"),
+    footprint = {"-SIP3": "VREG-SIP3", "-SIP3-ALT": "VREG-SIP3-ALT"}.get(
+        version, version.lstrip("-"))
+    return {"designators": list(refs), "comment": "3.3V", "footprint": footprint,
             "ref": code, "mpn": "AMS1117-3.3",
             "libraryDevice": {"device": device, "version": version, "library": "holla",
                               "libraryVersion": 859}, **more}
@@ -51,7 +53,7 @@ class Terminal(io.StringIO):
 # -- what is asked ------------------------------------------------------------
 
 @pytest.mark.parametrize("version,pins", [
-    ("-SOT-223", "GND 1, VOUT 2 and tab (4), VIN 3 (suits 1117 types)"),
+    ("-SOT-223", "GND 1, VOUT 2 and tab (4), VIN 3; on older boards pad 2 has no pin (suits 1117 types)"),
     ("-DPAK-TO252", "VIN 1 (left lead), VOUT 2 (right lead), GND 3 (tab) (suits 78xx types)"),
     ("-D2PAK-TO263-3", "VIN 1, GND 2 (tab), VOUT 3 (suits 78xx types)"),
     ("-TO-220V", "VIN 1, GND 2, VOUT 3 (suits 78xx types)"),
@@ -70,6 +72,29 @@ def test_every_vreg_version_is_asked_with_its_own_pins(version, pins):
 def test_a_version_not_on_the_list_still_stops():
     item, = pinout.pending(doc(line(version="-TO-247")))
     assert "not on record for this version" in item["pins"]
+
+
+def test_the_pins_follow_the_footprint_on_the_board_not_the_version_name():
+    old = {**line(code="C55509", version="-DPAK-TO252"), "footprint": "DPAK"}
+    new = line(code="C55509", version="-DPAK-TO252")
+    old_item, new_item = pinout.pending(doc(old))[0], pinout.pending(doc(new))[0]
+    assert old_item["pins"].startswith("VIN 1, GND 2 (tab), VOUT 3")
+    assert new_item["pins"].startswith("VIN 1 (left lead), VOUT 2 (right lead), GND 3")
+    pinout.confirm(new_item, via="app")
+    assert pinout.pending(doc(old))  # checked against the new wiring only
+    pinout.confirm(old_item, via="app")
+    assert pinout.pending(doc(old, new)) == []
+    odd, = pinout.pending(doc({**new, "footprint": "DPAK-MINE"}))
+    assert "not on record" in odd["pins"]
+
+
+@pytest.mark.parametrize("footprint", ["DPAK", "D2PAK", "VREG-SIP3", "VREG-SIP3-ALT",
+                                       "SOT-223", "TO-220V", "TO-220H", "D2PAK-TO263-3",
+                                       "DPAK-TO252"])
+def test_every_footprint_name_old_and_new_is_caught_without_a_device_name(footprint):
+    x = {**line(), "footprint": footprint}
+    del x["libraryDevice"]
+    assert pinout.pending(doc(x))[0]["matchedOn"] == "footprint"
 
 
 def test_other_devices_and_dnp_are_not_asked():

@@ -170,7 +170,7 @@ STOP - check the pinout of U1
   MPN:            AMS1117-3.3 (as typed in the design)
   JLC's MPN:      AMS1117-3.3
   version:        VREG-SOT-223 (holla version 859)
-  its pins:       GND 1, VOUT 2 and tab (4), VIN 3 (suits 1117 types)
+  its pins:       GND 1, VOUT 2 and tab (4), VIN 3; on older boards pad 2 has no pin (suits 1117 types)
   pins read from: holla version 859
   why:            VREG is one symbol (VIN, GND, VOUT) for any three-pin regulator, ...
   Compare these pins with the datasheet. If they match, type C6186 and press Enter. Anything else stops:
@@ -186,6 +186,8 @@ left alone, and the message says they are from an earlier run.
   pins. Add a device there; no code changes. A version that is not listed still stops.
 - **Matching** is by library device name. Data that does not carry one (an old or
   hand-written file) is matched on the footprint name instead, and the question says so.
+  The pins shown are the ones recorded for the footprint on the board: an old `DPAK`
+  is wired differently from today's `DPAK-TO252`.
 - **Answers** are in `data/pinout/confirmed.json`, with the date: one part number on one
   device version. The same part is not asked about again. Another part number, another
   version, or a changed note is. Delete an entry to be asked again.
