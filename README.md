@@ -229,6 +229,30 @@ leaves the engine in board context. If the MCP proxy is wedged on a return,
 toggle the server or restart Fusion once. The guide is
 [`docs/app.md`](docs/app.md).
 
+### Part rotation, per PCBA house
+
+Some footprints are drawn at a different zero angle from the one the assembly
+house uses. Hendley records each correction once and adds it to every later
+placement file for that house. Each house has its own table,
+`data/cpl-rotations/<house>.json`. Only JLCPCB has one today; a house without a
+table gets the board's own angles, never another house's corrections.
+
+Set a correction in the part's **Placement (CPL)** panel in the app. It covers
+every part on that footprint. For JLCPCB, **applies to** can limit it to one LCSC
+code on that footprint, for a part that JLC holds at a different angle from the
+rest.
+
+The app's house selector or `--provider` picks the house:
+
+```text
+hendley pcba                      # JLCPCB: bom.csv + cpl.csv
+hendley pcba --provider pcbway    # pcbway_bom.csv + pcbway_cpl.csv
+```
+
+For PCBWay there is no stock check, and the placement file's columns have not been
+checked against PCBWay's template yet. Details:
+[CPL rotation corrections](docs/cli.md#cpl-rotation-corrections-one-table-per-house).
+
 Image-derived intent still fails closed on ambiguous ratings: bare `18V TVS`
 does not automatically mean reverse stand-off voltage and cannot resolve the
 requirement until that parameter or an exact part/family is supplied.
