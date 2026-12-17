@@ -759,6 +759,76 @@
       "verified": "2026-12-16 steinmetz-jlc-power-test-2 order preview, Q7, Q8, uploaded with this correction applied, board 0 and 90: JLC showed the tab and pin 1 right",
       "seen": "2026-12-16",
       "confirmed": "as-shipped"
+    },
+    {
+      "lcsc": "C110490",
+      "mpn": "BSS84W-7-F",
+      "footprint": "SC-70-3",
+      "partOnly": true,
+      "rotationOffsetDeg": 270,
+      "verified": "2026-12-17 steinmetz-jlc-sot7-test order preview, Q1, Q2, uploaded with this correction applied, board 0 and 90: JLC showed pin 1 right and the leads on their pads",
+      "seen": "2026-12-17",
+      "confirmed": "as-shipped"
+    },
+    {
+      "lcsc": "C7832",
+      "mpn": "SN74LVC1G08DCKR",
+      "footprint": "SC-70-5",
+      "partOnly": true,
+      "rotationOffsetDeg": 270,
+      "verified": "2026-12-17 steinmetz-jlc-sot7-test order preview, U1, U2, uploaded with this correction applied, board 0 and 90: JLC showed pin 1 right and the leads on their pads",
+      "seen": "2026-12-17",
+      "confirmed": "as-shipped"
+    },
+    {
+      "lcsc": "C123726",
+      "mpn": "USBUF01W6",
+      "footprint": "SC-70-6",
+      "partOnly": true,
+      "rotationOffsetDeg": 270,
+      "verified": "2026-12-17 steinmetz-jlc-sot7-test order preview, U3, U4, uploaded with this correction applied, board 0 and 90: JLC showed pin 1 right and the leads on their pads. JLC draws no pink pin 1 mark on this part, only a grey dot on the body; ST's datasheet (DocID7041 Rev 8, Fig. 7) puts the pin 1 dot at the lower left with the UUx marking upright, and JLC's drawing agrees. A half turn would fit the pads just as well and swap GND and 3.3 V: check this part in JLC's DFM Analysis after ordering",
+      "seen": "2026-12-17",
+      "confirmed": "as-shipped"
+    },
+    {
+      "lcsc": "C2071157",
+      "mpn": "LM2734YMKX/NOPB",
+      "footprint": "TSOT-23-6",
+      "partOnly": true,
+      "rotationOffsetDeg": 0,
+      "verified": "2026-12-17 steinmetz-jlc-sot7-test order preview, U5, U6, uploaded with this correction applied, board 0 and 90: JLC showed pin 1 right and the leads on their pads",
+      "seen": "2026-12-17",
+      "confirmed": "as-shipped"
+    },
+    {
+      "lcsc": "C150526",
+      "mpn": "TPD2E001DRLR",
+      "footprint": "SOT-553",
+      "partOnly": true,
+      "rotationOffsetDeg": 270,
+      "verified": "2026-12-17 steinmetz-jlc-sot7-test order preview, U7, U8, uploaded with this correction applied, board 0 and 90: JLC showed pin 1 right and the leads on their pads",
+      "seen": "2026-12-17",
+      "confirmed": "as-shipped"
+    },
+    {
+      "lcsc": "C144198",
+      "mpn": "MCP4725A0T-E/CH",
+      "footprint": "SOT-23-6",
+      "partOnly": true,
+      "rotationOffsetDeg": 0,
+      "verified": "2026-12-17 steinmetz-jlc-sot7-test order preview, U9, U10, uploaded with this correction applied, board 0 and 90: JLC showed pin 1 right and the leads on their pads",
+      "seen": "2026-12-17",
+      "confirmed": "as-shipped"
+    },
+    {
+      "lcsc": "C2061068",
+      "mpn": "AT24MAC402-STUM-T",
+      "footprint": "SOT-23-5",
+      "partOnly": true,
+      "rotationOffsetDeg": 270,
+      "verified": "2026-12-17 steinmetz-jlc-sot7-test order preview, U11, U12, uploaded with this correction applied, board 0 and 90: JLC showed pin 1 right and the leads on their pads",
+      "seen": "2026-12-17",
+      "confirmed": "as-shipped"
     }
   ]
 }
