@@ -32,14 +32,13 @@ from hendley.ingestion.fusion.live_design import (
     extract_design_script,
     extract_schematic,
 )
-from hendley.providers.jlcpcb.order_files import (
-    BOM_FIELDS,
+from hendley.providers.cpl import (
     CPL_FIELDS,
-    build_bom_rows,
     build_cpl_rows,
-    load_rotations,
+    load_rotation_table,
     write_csv,
 )
+from hendley.providers.jlcpcb.order_files import BOM_FIELDS, build_bom_rows
 
 SCRIPT_ONLY = ("footprint_geometry", "schematic_context")  # the row reader has neither
 
@@ -47,7 +46,8 @@ SCRIPT_ONLY = ("footprint_geometry", "schematic_context")  # the row reader has 
 def _csv_bytes(parts, placements, folder: Path) -> tuple[bytes, bytes]:
     bom, cpl = folder / "bom.csv", folder / "cpl.csv"
     write_csv(build_bom_rows(parts, placements), BOM_FIELDS, bom)
-    write_csv(build_cpl_rows(parts, placements, load_rotations())[0], CPL_FIELDS, cpl)
+    corrections = load_rotation_table("jlcpcb").corrections
+    write_csv(build_cpl_rows(parts, placements, corrections)[0], CPL_FIELDS, cpl)
     return bom.read_bytes(), cpl.read_bytes()
 
 

@@ -58,6 +58,10 @@ class ProviderAdapter(Protocol):
         """Blocking-check gate: error-severity checks refuse the export."""
         ...
 
-    def export(self, resolution: dict, outdir: Path) -> list[Path]:
-        """Write the provider's order files; returns the written paths."""
+    def export(self, resolution: dict, outdir: Path, *,
+               rotations=None, on_note=None) -> list[Path]:
+        """Write the provider's order files; returns the written paths.
+
+        ``rotations`` overrides the provider's OWN rotation table
+        (``hendley.providers.cpl``); ``on_note`` receives what was applied."""
         ...

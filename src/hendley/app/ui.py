@@ -321,7 +321,7 @@ const S = {
   resolution: null,
   queue: null,
   overrides: {},       // lineKey -> {code}: order-only pins, draft-persisted
-  rotations: [],
+  rotations: null,     // {provider, house, corrections, path} — ONE house's table
   avlCache: {},        // spec JSON -> housePart (this session)
   searches: {},        // lineKey -> the engineer's search terms (draft-persisted)
   searchDigests: {},   // lineKey -> visual revision those terms were written for
@@ -372,6 +372,7 @@ function money(unit, qty) {
 function unitStr(u) { return u == null ? "—" : String(u); }
 function qty() { return Math.max(1, parseInt($("qty").value || "1", 10) || 1); }
 function provider() { return $("provider").value; }
+function houseName() { return $("provider").selectedOptions[0].text; }
 function lineKey(line) { return line.designators.join(","); }
 function specQS(spec) {
   return "kind=" + encodeURIComponent(spec.kind) +
@@ -443,9 +444,17 @@ async function hydrate(data, readAt) {
     for (const k of Object.keys(d.draft.acks || {}))
       if (valid.has(k)) S.acks[k] = true;
   }
-  try { S.rotations = (await api("/api/rotations")).corrections; }
-  catch (e) { S.rotations = []; }
+  await loadRotations();
   await resolveNow();
+}
+
+// the selected house's table, and only that one: switching house reloads it
+async function loadRotations() {
+  const p = provider();
+  let t;
+  try { t = await api("/api/rotations?provider=" + encodeURIComponent(p)); }
+  catch (e) { t = {provider: p, house: houseName(), corrections: [], path: null}; }
+  if (provider() === p) S.rotations = t;
 }
 
 async function refresh() {
@@ -1760,33 +1769,52 @@ function offerLabel(v) {
 }
 
 
-/* rotation / placement — JLCPCB CPL only */
+/* rotation / placement — the selected PCBA house's own table */
 function placementHtml(i) {
   const l = S.resolution.lines[i];
-  if (l.dnp || provider() !== "jlcpcb" || !S.placements) return "";
+  const table = S.rotations;
+  if (l.dnp || !S.placements || !table || table.provider !== provider()) return "";
   const p = (S.placements || []).find(
     pl => l.designators.includes(pl.designator));
   if (!p) return "";
-  // same rule as rotation_for() in order_files.py: a correction that names a
-  // footprint applies only to that footprint
-  const c = S.rotations.find(r => (r.footprint && p.footprint)
-    ? r.footprint === p.footprint
-    : (r.lcsc && l.ref && r.lcsc === l.ref));
+  // same rule as rotation_for() in providers/cpl.py: this part on this footprint
+  // wins; otherwise a correction that names a footprint applies only to it
+  const code = table.provider === "jlcpcb" ? l.ref : null;
+  const own = (code && p.footprint) ? table.corrections.find(r => r.partOnly
+    && r.lcsc === code && r.footprint === p.footprint) : null;
+  const c = own || table.corrections.find(r => !r.partOnly
+    && ((r.footprint && p.footprint)
+      ? r.footprint === p.footprint
+      : (r.lcsc && code && r.lcsc === code)));
   const off = c ? (c.rotationOffsetDeg || 0) : 0;
   const ships = ((Number(p.angle) || 0) + off) % 360;
   const opts = [0, 90, 180, 270].map(d =>
     '<option value="' + d + '"' + (d === off ? " selected" : "") + '>' +
     (d ? "+" + d + "° CCW" : "0°") + "</option>").join("");
-  return '<div class="sect"><p class="eyebrow">Placement (CPL)</p>' +
+  return '<div class="sect"><p class="eyebrow">Placement (CPL) — ' +
+    esc(table.house) + "</p>" +
     '<div class="place">' +
     '<span><b>x</b>' + esc(p.x) + '</span><span><b>y</b>' + esc(p.y) +
     '</span><span><b>board angle</b>' + esc(p.angle) + "°</span>" +
     '<span><b>correction</b><select id="rot-select" data-line="' + i +
-    '" data-footprint="' + esc(p.footprint || "") + '">' + opts +
+    '" data-house="' + esc(table.provider) +
+    '" data-footprint="' + esc(p.footprint || "") +
+    '" data-part-only="' + (own ? "1" : "") + '">' + opts +
     "</select></span>" +
+    (code && p.footprint
+      ? '<span><b>applies to</b><select id="rot-scope">' +
+        '<option value=""' + (own ? "" : " selected") + ">every part on this footprint</option>" +
+        '<option value="1"' + (own ? " selected" : "") + ">only " + esc(code) +
+        " on this footprint</option></select></span>"
+      : "") +
     '<span class="effective"><b>ships as</b>' + ships + "°</span></div>" +
-    '<p class="note">Applies to footprint <span class="mono">' +
-    esc(p.footprint || "?") + "</span> in every design.</p></div>";
+    '<p class="note">Applies to ' + (own ? esc(code) + " on " : "") +
+    'footprint <span class="mono">' +
+    esc(p.footprint || "?") + "</span> in every design sent to " +
+    esc(table.house) + ". " + (table.path
+      ? "Other houses have their own tables."
+      : esc(table.house) + " has no rotation table yet, so parts ship at the " +
+        "board's own angle. A correction here starts one.") + "</p></div>";
 }
 
 /* ---- wiring + actions --------------------------------------------------------- */
@@ -1885,7 +1913,14 @@ function wireMain() {
   }
   const rot = $("rot-select");
   if (rot) rot.onchange = () =>
-    setRotation(parseInt(rot.dataset.line, 10), rot.dataset.footprint, rot.value);
+    setRotation(parseInt(rot.dataset.line, 10), rot.dataset.footprint, rot.value,
+                rot.dataset.house, {partOnly: !!rot.dataset.partOnly});
+  // narrowing starts from the angle on screen; widening drops the part's own
+  // entry, so the footprint's correction applies again
+  const scope = $("rot-scope");
+  if (scope) scope.onchange = () =>
+    setRotation(parseInt(rot.dataset.line, 10), rot.dataset.footprint, rot.value,
+                rot.dataset.house, {partOnly: true, remove: !scope.value});
   const card = $("export-card");
   if (card) card.onclick = () => { S.exportResult = null; render(); };
   const un = document.querySelector("#main details.unconf");
@@ -2344,15 +2379,16 @@ async function applyStaged(i, ack) { await run("saving", async () => {
   msg("saved — " + (done.join(" · ") || "updated"), "ok");
 }); }
 
-async function setRotation(i, footprint, deg) {
+async function setRotation(i, footprint, deg, house, scope) {
   await run("saving rotation", async () => {
     const l = S.resolution.lines[i];
     const d = await api("/api/rotation", {
-      footprint: footprint || undefined, lcsc: l.ref || undefined,
-      mpn: l.mpn || undefined, rotationOffsetDeg: parseInt(deg, 10)});
-    S.rotations = d.corrections;
+      provider: house, footprint: footprint || undefined,
+      lcsc: (house === "jlcpcb" && l.ref) || undefined,
+      mpn: l.mpn || undefined, rotationOffsetDeg: parseInt(deg, 10), ...scope});
+    if (provider() === d.provider) S.rotations = d;
     render();
-    msg("rotation saved — applies to every export from now on", "ok");
+    msg("rotation saved — applies to every " + d.house + " export from now on", "ok");
   });
 }
 
@@ -2394,7 +2430,8 @@ async function doExport() {
 $("refresh-btn").onclick = refresh;
 $("export-btn").onclick = doExport;
 $("provider").onchange = () => {
-  if (S.requirements) run("re-resolving", resolveNow);
+  if (S.requirements)
+    run("re-resolving", async () => { await loadRotations(); await resolveNow(); });
 };
 $("qty").onchange = () => {
   if (S.requirements) run("re-resolving", resolveNow);

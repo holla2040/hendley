@@ -36,8 +36,9 @@ Endpoints (all JSON):
 - ``POST /api/emit``              — gate + export order files (+ snapshot when clean)
 - ``GET  /api/snapshots``         — release snapshots in the output dir
 - ``GET  /api/snapshot?name=``    — one snapshot document
-- ``GET  /api/rotations``         — CPL rotation corrections (data/cpl-rotations.json)
-- ``POST /api/rotation``          — upsert/remove one correction (footprint/LCSC key)
+- ``GET  /api/rotations?provider=`` — one PCBA house's CPL rotation table
+- ``POST /api/rotation``          — upsert/remove one correction in that house's
+  table (``provider``, footprint/LCSC key)
 - ``GET  /api/draft?design=``     — the in-progress order draft for a design
 - ``POST /api/draft``             — save/clear a design's draft (survives reloads)
 """
@@ -179,13 +180,13 @@ class HendleyApp:
                  fusion_host: str | None = None,
                  datasource_factory=None, bridge_factory=None,
                  interpreter_factory=None,
-                 rotations_path: str | Path | None = None,
+                 rotations_dir: str | Path | None = None,
                  draft_path: str | Path = DEFAULT_DRAFT_PATH,
                  cache_path: str | Path = DEFAULT_CACHE_PATH):
         self.db_path = db_path
         self.outdir = Path(outdir).expanduser()
         self.fusion_host = fusion_host
-        self.rotations_path = rotations_path
+        self.rotations_dir = rotations_dir
         self.draft_path = Path(draft_path).expanduser()
         self.cache_path = Path(cache_path).expanduser()
         self._datasource_factory = datasource_factory or _default_datasource
@@ -1465,14 +1466,13 @@ class HendleyApp:
             from ..providers.pcbway.adapter import PCBWayAdapter
 
             adapter = PCBWayAdapter()
-            paths = adapter.export(resolution, self.outdir)
         else:
             from ..providers.jlcpcb.adapter import JLCPCBAdapter
 
             adapter = JLCPCBAdapter()
-            paths = adapter.export(resolution, self.outdir,
-                                   rotations=self.rotations_path,
-                                   on_note=notes.append)
+        paths = adapter.export(resolution, self.outdir,
+                               rotations=self._rotation_table(provider),
+                               on_note=notes.append)
         blockers = [c.to_dict() for c in adapter.validate(resolution)]
         snapshot = None
         if not blockers:
@@ -1498,41 +1498,72 @@ class HendleyApp:
 
     # -- rotations -----------------------------------------------------------
 
-    def _rotations_file(self) -> Path:
-        from ..providers.jlcpcb.order_files import find_rotations_file
+    def _rotation_table(self, house: str):
+        from ..providers.cpl import load_rotation_table
 
-        path = find_rotations_file(self.rotations_path)
-        if path is None or not path.exists():
+        try:
+            return load_rotation_table(house, directory=self.rotations_dir)
+        except ValueError as exc:
+            raise ApiError(str(exc))
+
+    def _rotations_folder(self) -> Path:
+        from ..providers.cpl import find_rotations_dir
+
+        folder = find_rotations_dir(self.rotations_dir)
+        if folder is None or not folder.is_dir():
             raise ApiError(
-                "cpl-rotations.json not found — start the app from the repo",
+                "data/cpl-rotations not found — start the app from the repo",
                 status=503)
-        return path
+        return folder
+
+    @staticmethod
+    def _table_dict(table) -> dict:
+        return {"provider": table.house, "house": table.label,
+                "corrections": table.corrections,
+                "path": str(table.path) if table.path else None}
 
     def api_rotations(self, params: dict) -> dict:
-        path = self._rotations_file()
-        doc = json.loads(path.read_text(encoding="utf-8"))
-        return {"corrections": doc.get("corrections", []), "path": str(path)}
+        """One house's table; ``path`` is null when that house has none."""
+        self._rotations_folder()
+        return self._table_dict(
+            self._rotation_table(params.get("provider") or "jlcpcb"))
 
     def api_rotation(self, body: dict) -> dict:
-        """Upsert one correction, keyed by footprint (or LCSC when no
-        footprint); an offset of 0 removes the entry. The flaw belongs to the
-        library model, so the fix follows the part into every design."""
+        """Upsert one correction in ONE house's table, keyed by footprint (or
+        LCSC when no footprint); an offset of 0 removes the entry. The flaw
+        belongs to the library model, so the fix follows the part into every
+        design sent to that house. The first correction creates the table.
+
+        ``partOnly: true`` edits the entry for this LCSC code on this footprint
+        alone, which wins over the footprint's. There 0 is a real answer (this
+        part needs no correction) and is kept; ``remove: true`` drops the entry."""
+        from ..providers.cpl import new_table_doc
+
+        house = str(body.get("provider") or "jlcpcb")
         footprint = str(body.get("footprint") or "").strip()
         lcsc = str(body.get("lcsc") or "").strip()
         if not footprint and not lcsc:
             raise ApiError("'footprint' or 'lcsc' is required")
+        part_only = bool(body.get("partOnly"))
+        if part_only and not (footprint and lcsc):
+            raise ApiError("a partOnly correction needs both 'footprint' and 'lcsc'")
+        remove = bool(body.get("remove"))
         try:
-            offset = int(body["rotationOffsetDeg"]) % 360
+            offset = 0 if remove else int(body["rotationOffsetDeg"]) % 360
         except (KeyError, TypeError, ValueError):
             raise ApiError("'rotationOffsetDeg' must be an integer")
-        path = self._rotations_file()
-        doc = json.loads(path.read_text(encoding="utf-8"))
+        folder = self._rotations_folder()
+        table = self._rotation_table(house)
+        doc = (json.loads(table.path.read_text(encoding="utf-8")) if table.path
+               else new_table_doc(house))
         corrections = doc.setdefault("corrections", [])
         entry = next(
             (c for c in corrections
-             if (footprint and c.get("footprint") == footprint)
-             or (not footprint and lcsc and c.get("lcsc") == lcsc)), None)
-        if offset == 0:
+             if bool(c.get("partOnly")) == part_only
+             and ((footprint and c.get("footprint") == footprint
+                   and (not part_only or c.get("lcsc") == lcsc))
+                  or (not footprint and lcsc and c.get("lcsc") == lcsc))), None)
+        if remove or (offset == 0 and not part_only):
             if entry is not None:
                 corrections.remove(entry)
         else:
@@ -1545,14 +1576,18 @@ class HendleyApp:
                 entry["mpn"] = str(body["mpn"])
             if footprint:
                 entry["footprint"] = footprint
+            if part_only:
+                entry["partOnly"] = True
             entry["rotationOffsetDeg"] = offset
             from datetime import date
 
             entry["verified"] = (str(body["note"]) if body.get("note")
                                  else f"{date.today().isoformat()} set via the app")
-        path.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n",
-                        encoding="utf-8", newline="")
-        return {"corrections": corrections}
+        if table.path or corrections:
+            path = table.path or folder / f"{house}.json"
+            path.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n",
+                            encoding="utf-8", newline="")
+        return self._table_dict(self._rotation_table(house))
 
     # -- draft (in-progress order state; survives page reloads) ---------------
 

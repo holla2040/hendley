@@ -1,11 +1,13 @@
-"""PCBWay Provider Adapter — the MPN-based upload BOM."""
+"""PCBWay Provider Adapter — the MPN-based upload BOM, plus the placement file."""
 
 from __future__ import annotations
 
 import csv
 from pathlib import Path
+from typing import Callable
 
 from ...domain.model import Check
+from ..cpl import RotationTable, export_cpl, load_rotation_table
 
 # PCBWay's assembly BOM template, per-board quantities.
 CSV_COLUMNS = ("Item", "Designator", "Qty", "MPN", "Manufacturer",
@@ -31,12 +33,25 @@ class PCBWayAdapter:
                                  message=f"{desigs}: no MPN and no PCBWay ref"))
         return out
 
-    def export(self, resolution: dict, outdir: Path) -> list[Path]:
+    def export(self, resolution: dict, outdir: Path, *,
+               rotations: str | Path | RotationTable | None = None,
+               on_note: Callable[[str], None] | None = None) -> list[Path]:
+        """Write pcbway_bom.csv (+ pcbway_cpl.csv when placements are present).
+
+        ``rotations`` is a table file or a loaded table (default: PCBWay's own,
+        never another house's).
+        """
         outdir = Path(outdir).expanduser()
         outdir.mkdir(parents=True, exist_ok=True)
         path = outdir / "pcbway_bom.csv"
         path.write_text(render_pcbway_csv(resolution), encoding="utf-8", newline="")
-        return [path]
+        paths = [path]
+        if resolution.get("placements"):
+            table = (rotations if isinstance(rotations, RotationTable)
+                     else load_rotation_table(self.provider, rotations))
+            paths.append(outdir / "pcbway_cpl.csv")
+            export_cpl(resolution, paths[1], table, on_note or (lambda _msg: None))
+        return paths
 
 
 def render_pcbway_csv(resolution: dict) -> str:

@@ -2,6 +2,7 @@
 
 import csv
 import json
+from pathlib import Path
 
 import pytest
 
@@ -16,15 +17,14 @@ from hendley.ingestion.fusion.live_design import (
     part_from_row,
 )
 from hendley.ingestion.fusion.parts_json import DesignPart
-from hendley.providers.jlcpcb.order_files import (
-    BOM_FIELDS,
+from hendley.providers.cpl import (
     CPL_FIELDS,
-    build_bom_rows,
     build_cpl_rows,
-    load_rotations,
+    load_rotation_table,
     rotation_for,
     write_csv,
 )
+from hendley.providers.jlcpcb.order_files import BOM_FIELDS, build_bom_rows
 
 
 def _r(designator, code, value="10k", footprint="R-0603", x=1.0, y=2.0, angle=0):
@@ -285,20 +285,70 @@ def test_redrawn_footprint_does_not_inherit_the_old_correction():
     assert rows[0]["Rotation"] == 90 and applied == []
 
 
+def test_part_only_correction_wins_for_that_part_on_that_footprint():
+    corrections = [
+        {"lcsc": "C1", "footprint": "SO08", "rotationOffsetDeg": 270},
+        {"lcsc": "C2", "footprint": "SO08", "partOnly": True, "rotationOffsetDeg": 90},
+        {"lcsc": "C3", "footprint": "SO08", "partOnly": True, "rotationOffsetDeg": 0},
+    ]
+    for order in (corrections, corrections[::-1]):  # never decided by file order
+        def deg(code, footprint, order=order):
+            hit = rotation_for(order, code, footprint)
+            return hit and hit["rotationOffsetDeg"]
+        assert deg("C2", "SO08") == 90
+        assert deg("C3", "SO08") == 0  # a real answer, not "no entry"
+        assert deg("C1", "SO08") == deg("C9", "SO08") == deg(None, "SO08") == 270
+        # the same part on a redrawn footprint inherits nothing
+        assert deg("C2", "IC-SOIC-8") is None and deg("C1", "IC-SOIC-8") is None
+        assert deg("C2", None) is None
+
+
+def test_part_only_correction_needs_both_keys(tmp_path):
+    path = tmp_path / "t.json"
+    path.write_text(json.dumps({"corrections": [
+        {"lcsc": "C2", "partOnly": True, "rotationOffsetDeg": 90}]}))
+    with pytest.raises(ValueError, match="needs both"):
+        load_rotation_table("jlcpcb", path)
+
+
 def test_load_rotations_missing_db_is_empty(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)  # nothing to walk up to
-    assert load_rotations() == []
+    table = load_rotation_table("jlcpcb")
+    assert table.corrections == [] and table.path is None
 
 
 def test_load_rotations_walks_up_from_cwd(tmp_path, monkeypatch):
-    (tmp_path / "data").mkdir()
-    (tmp_path / "data" / "cpl-rotations.json").write_text(
+    folder = tmp_path / "data" / "cpl-rotations"
+    folder.mkdir(parents=True)
+    (folder / "jlcpcb.json").write_text(
         json.dumps({"corrections": [{"lcsc": "C1", "rotationOffsetDeg": 90}]})
     )
     nested = tmp_path / "a" / "b"
     nested.mkdir(parents=True)
     monkeypatch.chdir(nested)
-    assert load_rotations()[0]["lcsc"] == "C1"
+    assert load_rotation_table("jlcpcb").corrections[0]["lcsc"] == "C1"
+    # a house without a table never borrows its neighbour's
+    other = load_rotation_table("pcbway")
+    assert other.corrections == [] and other.path is None
+
+
+def test_a_table_is_refused_by_any_other_house(tmp_path):
+    path = tmp_path / "table.json"
+    path.write_text(json.dumps({"house": "jlcpcb", "corrections": []}))
+    assert load_rotation_table("jlcpcb", path).path == path
+    with pytest.raises(ValueError, match="table for JLCPCB, not PCBWay"):
+        load_rotation_table("pcbway", path)
+    with pytest.raises(ValueError, match="unknown PCBA house"):
+        load_rotation_table("../evil")
+
+
+def test_every_committed_table_says_whose_it_is():
+    folder = Path(__file__).resolve().parent.parent / "data" / "cpl-rotations"
+    names = [p.stem for p in folder.glob("*.json")]
+    assert "jlcpcb" in names
+    for name in names:
+        assert json.loads((folder / f"{name}.json").read_text(
+            encoding="utf-8"))["house"] == name
 
 
 def test_write_csv_headers_and_rows(tmp_path):
@@ -318,7 +368,7 @@ def test_write_csv_headers_and_rows(tmp_path):
 
 
 def test_write_csv_is_utf8_with_crlf_rows_on_every_platform(tmp_path):
-    from hendley.providers.jlcpcb.order_files import write_csv
+    from hendley.providers.cpl import write_csv
 
     path = tmp_path / "bom.csv"
     write_csv([{"Comment": "10kΩ", "Designator": "R1"}], ("Comment", "Designator"), path)

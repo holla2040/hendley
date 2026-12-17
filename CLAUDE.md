@@ -186,7 +186,7 @@ concrete `providers/*` or `datasources/jlc` — only the base protocols.
   **DNP this run** (title line, immediate like board qty) sits a part out of
   the current run only — `DNP · this run` in the rail, excluded from export and
   its gates, restored by **Populate this run**, schematic DNP untouchable;
-  Placement section edits `data/cpl-rotations.json`;
+  Placement section edits the selected house's table in `data/cpl-rotations/`;
   Export BOM/CPL in the title bar stays disabled until all rows are green
   (Chromium: standard folder picker for the copies). Page load repopulates
   from the last read (`~/.hendley/design-cache.json`) with all corrections
@@ -360,7 +360,7 @@ concrete `providers/*` or `datasources/jlc` — only the base protocols.
     margin > price, every score decomposed into a visible `why` list.
 - `src/hendley/providers/` — strategies select, adapters format:
   - `jlcpcb/` — `strategy.py` (jlc-mounted, live-verified), `adapter.py`
-    (validate = blocking gate; export = bom.csv + cpl.csv + rotations),
+    (validate = blocking gate; export = bom.csv + cpl.csv, JLC's rotation table),
     `bom_csv.py` (resolution→CSV renderer + gate), `order_files.py`
     (BOM/CPL builders behind `hendley pcba`).
   - `pcbway/` — the anti-coupling proof: MPN-based strategy
@@ -478,10 +478,11 @@ concrete `providers/*` or `datasources/jlc` — only the base protocols.
     parts-export ingest contract); `extract_components()` is a **stub** kept
     for an eventual in-Fusion add-in.
 - `src/hendley/providers/jlcpcb/` — JLCPCB-specific manufacturing output:
-  - `order_files.py` — the BOM/CPL builders (`build_bom_rows`,
-    `build_cpl_rows`, `write_csv`, `BOM_FIELDS`/`CPL_FIELDS`) and rotation
-    corrections (`load_rotations`/`rotation_for` over
-    `data/cpl-rotations.json`).
+  - `order_files.py` — the BOM builder (`build_bom_rows`, `BOM_FIELDS`).
+- `src/hendley/providers/cpl.py` — shared by every house: the CPL builder
+  (`build_cpl_rows`, `export_cpl`, `write_csv`, `CPL_FIELDS`) and the per-house
+  rotation tables (`load_rotation_table`/`rotation_for`). Imports no concrete
+  provider.
 - `src/hendley/reporting/stock.py` — JLC enrichment + the inventory check:
   `enrich_with_jlc()`, `check_stock()`/`format_stock_report()` (classify each
   part out/low/not_found/no_code/ok via one `getComponentDetailByCode` call),
@@ -504,13 +505,18 @@ concrete `providers/*` or `datasources/jlc` — only the base protocols.
   bridge (see "Fusion access from WSL → write side" below). `CHANGE PACKAGE`
   precedes `ATTRIBUTE` per part (variant switch can reset variant-default
   attrs); injection chars are rejected.
-- `data/cpl-rotations.json` — per-footprint CPL rotation corrections. Some
-  library footprints are drawn rotated vs. what JLC's feeders expect; each fix
+- `data/cpl-rotations/<house>.json` — per-footprint CPL rotation corrections, **one
+  independent table per PCBA house** (`jlcpcb.json` today). A house with no table
+  ships the board's own angles and the output says so; it **never** falls back to
+  another house's table. Some
+  library footprints are drawn rotated vs. what a house expects; each fix
   is recorded ONCE, keyed by **LCSC code or library footprint name — never
   designator** (the flaw belongs to the library model and follows the part
-  across designs). `rotationOffsetDeg` is positive = CCW (JLC's convention).
+  across designs). An entry with `"partOnly": true` + `lcsc` +
+  `footprint` wins for that part on that footprint only; without the flag an `lcsc`
+  beside a `footprint` is just a record. `rotationOffsetDeg` is positive = CCW (JLC's convention).
   When the user reports hand-rotating a part in JLC's order preview, add an
-  entry here (lcsc, mpn, footprint, offset, verified date/design).
+  entry to `jlcpcb.json` (lcsc, mpn, footprint, offset, verified date/design).
 - `src/hendley/__init__.py` — public API exports (`JLCClient`, `JLCError`,
   config helpers).
 - `docs/api-reference.md` — **the API contract** (reverse-engineered from the
@@ -619,7 +625,7 @@ Hendley — say any of these:
 
 Order files land in ~/tmp/hendley_output/ (bom.csv + cpl.csv, nothing else).
 Out-of-stock parts are flagged; DNP parts (DNP attribute = 1, or value = DNP) are left out; rotation
-fixes in data/cpl-rotations.json apply automatically. After a run, click Fusion's
+fixes in data/cpl-rotations/jlcpcb.json apply automatically. After a run, click Fusion's
 schematic tab before running again.
 ```
 
@@ -657,12 +663,12 @@ of their words into the existing tooling.** Four standing rules for that role:
 ask for the BOM/CPL/order files): run **`hendley pcba`**. One command, no
 scratch scripts, no hand-built bridge pipeline — it reads the live design over
 the HTTP bridge (schematic first, then a deliberate `EDIT .brd;` transition), applies
-`data/cpl-rotations.json`, verifies stock against the live JLC API, and writes
+`data/cpl-rotations/jlcpcb.json`, verifies stock against the live JLC API, and writes
 **exactly two files** — `bom.csv` + `cpl.csv` — to `~/tmp/hendley_output/`.
 Preconditions: Fusion open with the Electronics design active and no modal
 dialog (and, under WSL only, the port-forward up). Afterward: relay the stock report (nonzero
 exit = blockers), and if they mention having to hand-rotate a part in
-JLC's order preview, add the correction to `data/cpl-rotations.json` (keyed by
+JLC's order preview, add the correction to `data/cpl-rotations/jlcpcb.json` (keyed by
 LCSC/footprint) so it's automatic from then on.
 
 Many conversations are a one-shot lookup — *"is C25768 in stock?"* → `hendley

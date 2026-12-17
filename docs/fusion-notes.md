@@ -647,22 +647,23 @@ After the switch (verified live on `comet`, 2026-07-10):
   `locked`, `package_object_id`, `package3d_object_id`.
 - `electronics.Package` — join `package_object_id` → `name` for the **library
   footprint name** (e.g. `DO-214AC(SMA)`, `R-0603`). This is the footprint
-  identity used by `data/cpl-rotations.json` (below).
+  identity used by the tables in `data/cpl-rotations/` (below).
 - Element count matched the schematic's real (non-pseudo) part count exactly.
 
-### CPL generation + `data/cpl-rotations.json`
+### CPL generation + `data/cpl-rotations/`
 
 This whole flow is committed as **`hendley pcba`** (bridge:
 `src/hendley/ingestion/fusion/bridge.py`; live read:
 `src/hendley/ingestion/fusion/live_design.py`; BOM/CPL + rotation
-corrections: `src/hendley/providers/jlcpcb/order_files.py`; command:
+corrections: `src/hendley/providers/jlcpcb/order_files.py` +
+`src/hendley/providers/cpl.py`; command:
 `src/hendley/cli/manufacturing.py`) — schematic read (`EDIT .S1;` when the
 layout is current), `BOARD;` placement read, rotation corrections, live JLC stock check, and
 exactly two output files (`bom.csv` + `cpl.csv`). Do-not-populate parts — a
 schematic `DNP` attribute set to anything but empty/`0`, or a board element
 whose `populate` flag is off — are excluded from both files and from the
-stock check. **Run the command; don't rebuild this pipeline by hand.** One standing data file supports it: **`data/cpl-rotations.json`**
-records per-footprint rotation corrections — some library footprints are drawn
+stock check. **Run the command; don't rebuild this pipeline by hand.** One standing data file per PCBA house supports it: **`data/cpl-rotations/<house>.json`**
+(JLCPCB's is `jlcpcb.json`) records per-footprint rotation corrections — some library footprints are drawn
 with a zero-orientation that differs from JLC's feeder expectation, so those
 parts need the same hand-rotate in JLC's order preview on *every* submission.
 Corrections are keyed by **library footprint name**, or by LCSC code when no

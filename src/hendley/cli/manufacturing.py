@@ -143,10 +143,11 @@ def _print_preflight(bridge) -> None:
 
 
 def cmd_pcba(client, args) -> int:
-    """Generate the JLCPCB PCBA order files (bom.csv + cpl.csv) from the live design.
+    """Generate one PCBA house's order files (BOM + CPL) from the live design.
 
     The pcba fast path: live extraction → Requirements BOM (normalizer) → an
-    explicit-ref resolution document → the JLCPCB adapter. No knowledge-store
+    explicit-ref resolution document → the house's adapter (``--provider``,
+    default jlcpcb), which applies only that house's rotation table. No knowledge-store
     resolution here — the design's own LCSC attributes are the picks.
     """
     from pathlib import Path
@@ -159,10 +160,14 @@ def cmd_pcba(client, args) -> int:
         is_dnp,
         reader_choice,
     )
-    from ..providers.jlcpcb.adapter import JLCPCBAdapter
-    from ..providers.jlcpcb.order_files import find_rotations_file
     from ..reporting.stock import STOCK_BLOCKERS, check_stock, format_stock_report
     from ..requirements import requirements_from_design
+
+    provider = getattr(args, "provider", "jlcpcb")
+    if provider == "pcbway":
+        from ..providers.pcbway.adapter import PCBWayAdapter as Adapter
+    else:
+        from ..providers.jlcpcb.adapter import JLCPCBAdapter as Adapter
 
     bridge = bridge_mod.FusionBridge(host=args.fusion_host)
     placements = None
@@ -197,10 +202,6 @@ def cmd_pcba(client, args) -> int:
     if orphans:
         print(f"warning: on board but not in schematic: {', '.join(orphans)}", file=sys.stderr)
 
-    if find_rotations_file(args.rotations) is None:
-        print("warning: no data/cpl-rotations.json found — CPL carries raw Fusion angles",
-              file=sys.stderr)
-
     requirements = requirements_from_design(design, parts, 1, placements)
     unresolved_families = [
         ln for ln in requirements.lines
@@ -223,18 +224,18 @@ def cmd_pcba(client, args) -> int:
     resolution = {
         "design": design,
         "productionQuantity": 1,
-        "provider": "jlcpcb",
+        "provider": provider,
         "lines": [
             {
                 "designators": ln.designators,
                 "comment": ln.comment,
                 "footprint": ln.footprint,
-                "ref": ln.provider_ref("jlcpcb"),
+                "ref": ln.provider_ref(provider),
                 "mpn": ln.mpn,
                 "manufacturer": ln.manufacturer,
                 "dnp": ln.dnp,
                 "quantityPer": ln.quantity_per,
-                "source": "explicit" if ln.provider_ref("jlcpcb") else None,
+                "source": "explicit" if ln.provider_ref(provider) else None,
             }
             for ln in requirements.lines
         ],
@@ -246,13 +247,20 @@ def cmd_pcba(client, args) -> int:
     }
 
     outdir = Path(args.outdir).expanduser()
-    paths = JLCPCBAdapter().export(
+    paths = Adapter().export(
         resolution, outdir, rotations=args.rotations,
         on_note=lambda msg: print(msg, file=sys.stderr))
     counts = [max(0, sum(1 for _ in p.open(encoding="utf-8")) - 1) for p in paths]
     print(f"wrote {paths[0]} ({counts[0]} lines) and "
           f"{paths[1]} ({counts[1]} placements)", file=sys.stderr)
 
+    if provider == "pcbway":
+        # no JLC stock check: it says nothing about what PCBWay can source
+        blockers = Adapter().validate(resolution)
+        for check in blockers:
+            print(f"error: {check.check}: {check.message}", file=sys.stderr)
+        print("stock: not checked — PCBWay has no live stock source", file=sys.stderr)
+        return 1 if blockers else 0
     if args.no_verify:
         return 0
     rows = check_stock([p for p in parts if not is_dnp(p)], client, min_stock=args.min_stock)

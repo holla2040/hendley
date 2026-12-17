@@ -104,8 +104,13 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser(
         "pcba",
         aliases=["jlc"],
-        help="Generate JLCPCB PCBA order files (bom.csv + cpl.csv) from the live Fusion design.",
+        help="Generate PCBA order files (BOM + CPL) from the live Fusion design; "
+             "JLCPCB unless --provider says otherwise.",
     )
+    sp.add_argument("--provider", choices=("jlcpcb", "pcbway"), default="jlcpcb",
+                    help="PCBA house (default jlcpcb): picks the file format and that "
+                         "house's own rotation table. pcbway writes pcbway_bom.csv + "
+                         "pcbway_cpl.csv and has no stock check.")
     sp.add_argument("-o", "--outdir", default="~/tmp/hendley_output",
                     help="Directory for bom.csv + cpl.csv (default: ~/tmp/hendley_output).")
     sp.add_argument("--min-stock", type=int, default=1,
@@ -116,8 +121,9 @@ def build_parser() -> argparse.ArgumentParser:
                     help="Fusion bridge host (default: HENDLEY_FUSION_HOST, else "
                          "127.0.0.1, else the WSL gateway under WSL).")
     sp.add_argument("--rotations",
-                    help="Path to cpl-rotations.json (default: data/cpl-rotations.json, "
-                         "found by walking up from the cwd).")
+                    help="Rotation table file for the chosen house (default: "
+                         "data/cpl-rotations/<house>.json, found by walking up from "
+                         "the cwd).")
     sp.add_argument("--reader", choices=("rows", "script"),
                     help="how to read Fusion: 'rows' (default) = the row read tool, "
                          "switching to the board; 'script' = one read-only script, no "
@@ -269,7 +275,7 @@ def main(argv: list[str] | None = None) -> int:
         or (args.command == "alternates" and getattr(args, "list_categories", False))
         or (args.command in ("pcba", "jlc") and getattr(args, "no_verify", False))
         # pcbway has no live stock source — resolution never calls the JLC API
-        or (args.command == "resolve" and getattr(args, "provider", "") == "pcbway")
+        or (args.command in ("resolve", "pcba", "jlc") and getattr(args, "provider", "") == "pcbway")
     )
     needs_client = not offline
     try:

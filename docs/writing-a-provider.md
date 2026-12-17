@@ -102,7 +102,8 @@ class MyAdapter:
     provider = "myprovider"
 
     def validate(self, resolution: dict) -> list[Check]: ...
-    def export(self, resolution: dict, outdir: Path) -> list[Path]: ...
+    def export(self, resolution: dict, outdir: Path, *,
+               rotations=None, on_note=None) -> list[Path]: ...
 ```
 
 - **`validate` is the blocking gate.** Return the error-severity checks that
@@ -117,6 +118,12 @@ class MyAdapter:
   (`len(designators) * quantityPer`); the at-order quantity (× board count)
   was already enforced by the strategy at resolve time. Match what *your*
   provider's template expects and say so in the module docstring.
+- **Placement files use your house's own rotation table.** Call
+  `load_rotation_table(self.provider, rotations)` and `export_cpl()` from
+  `hendley.providers.cpl`. Add your house to `HOUSES` there. Don't ship a table
+  until a correction has been seen in your house's own preview: with no
+  `data/cpl-rotations/<house>.json`, the board's own angles go out and the notes
+  say so. Never copy or fall back to another house's table.
 - **Snapshots are not your job.** The emit layers (`hendley bom -o`, the
   app's export) write the immutable Release Snapshot beside a clean emit
   (`hendley.reporting.snapshot`); the adapter neither writes nor suppresses
@@ -129,7 +136,7 @@ There is no plugin registry yet (plugin packaging is an open decision,
 places, each a small `if provider == …` dispatch you extend:
 
 - `src/hendley/cli/knowledge.py` (`hendley resolve --provider …`)
-- `src/hendley/cli/manufacturing.py` (`hendley bom --provider …`)
+- `src/hendley/cli/manufacturing.py` (`hendley bom` and `hendley pcba --provider …`)
 - `src/hendley/app/server.py` (`_strategy()` / the emit handler)
 
 Also add the new value to the `--provider` choices in

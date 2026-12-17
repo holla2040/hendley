@@ -15,8 +15,9 @@ from hendley.app.server import GET_ROUTES, POST_ROUTES, ApiError, HendleyApp
 
 @pytest.fixture
 def app(tmp_path):
-    rotations = tmp_path / "cpl-rotations.json"
-    rotations.write_text(json.dumps({
+    rotations = tmp_path / "cpl-rotations"
+    rotations.mkdir()
+    (rotations / "jlcpcb.json").write_text(json.dumps({
         "schemaVersion": 1,
         "corrections": [
             {"footprint": "D-SOD123", "rotationOffsetDeg": 180,
@@ -24,7 +25,7 @@ def app(tmp_path):
         ],
     }))
     return HendleyApp(db_path=tmp_path / "parts.db", outdir=tmp_path / "out",
-                      rotations_path=rotations,
+                      rotations_dir=rotations,
                       draft_path=tmp_path / "draft.json")
 
 
@@ -42,7 +43,7 @@ def test_new_routes_are_registered():
 def test_rotations_lists_the_file(app):
     got = app.api_rotations({})
     assert [c["footprint"] for c in got["corrections"]] == ["D-SOD123"]
-    assert got["path"].endswith("cpl-rotations.json")
+    assert got["path"].endswith("jlcpcb.json")
 
 
 def test_rotation_upsert_update_and_remove_by_footprint(app, tmp_path):
@@ -64,7 +65,7 @@ def test_rotation_upsert_update_and_remove_by_footprint(app, tmp_path):
     assert [c["footprint"] for c in got["corrections"]] == ["D-SOD123"]
 
     # the file on disk is the record
-    doc = json.loads((tmp_path / "cpl-rotations.json").read_text())
+    doc = json.loads((tmp_path / "cpl-rotations" / "jlcpcb.json").read_text())
     assert [c["footprint"] for c in doc["corrections"]] == ["D-SOD123"]
 
 
@@ -76,6 +77,61 @@ def test_rotation_lcsc_only_entry(app):
     assert all(c.get("lcsc") != "C970025" for c in got["corrections"])
 
 
+def test_each_house_edits_only_its_own_table(app, tmp_path):
+    folder = tmp_path / "cpl-rotations"
+    jlc_before = (folder / "jlcpcb.json").read_bytes()
+    got = app.api_rotations({"provider": "pcbway"})
+    assert got == {"provider": "pcbway", "house": "PCBWay",
+                   "corrections": [], "path": None}
+
+    # removing from a table that does not exist creates nothing
+    app.api_rotation({"provider": "pcbway", "footprint": "X", "rotationOffsetDeg": 0})
+    assert not (folder / "pcbway.json").exists()
+
+    # the first correction starts the house's table; JLC's file is untouched
+    got = app.api_rotation({"provider": "pcbway", "footprint": "D-SOD123",
+                            "rotationOffsetDeg": 90})
+    assert got["house"] == "PCBWay" and got["path"].endswith("pcbway.json")
+    assert json.loads((folder / "pcbway.json").read_text())["house"] == "pcbway"
+    assert (folder / "jlcpcb.json").read_bytes() == jlc_before
+    assert app.api_rotations({})["corrections"][0]["rotationOffsetDeg"] == 180
+    with pytest.raises(ApiError, match="unknown PCBA house"):
+        app.api_rotations({"provider": "nobody"})
+
+
+def test_part_only_correction_is_separate_from_the_footprints(app):
+    body = {"footprint": "D-SOD123", "lcsc": "C2", "partOnly": True}
+    seed = app.api_rotations({})["corrections"][0]
+    got = app.api_rotation({**body, "rotationOffsetDeg": 0})["corrections"]
+    assert got[0] == seed and got[1]["partOnly"] and got[1]["rotationOffsetDeg"] == 0
+    # editing the footprint leaves the part's entry alone, and the reverse
+    got = app.api_rotation({"footprint": "D-SOD123", "lcsc": "C9",
+                            "rotationOffsetDeg": 90})["corrections"]
+    assert [c["rotationOffsetDeg"] for c in got] == [90, 0]
+    got = app.api_rotation({**body, "rotationOffsetDeg": 270})["corrections"]
+    assert [c["rotationOffsetDeg"] for c in got] == [90, 270]
+    got = app.api_rotation({**body, "remove": True})["corrections"]
+    assert [c["rotationOffsetDeg"] for c in got] == [90]
+    with pytest.raises(ApiError, match="needs both"):
+        app.api_rotation({"lcsc": "C2", "partOnly": True, "rotationOffsetDeg": 90})
+
+
+def test_emit_uses_the_selected_house_and_says_so(app, tmp_path):
+    resolution = {"design": "d", "lines": [
+        {"designators": ["D1"], "comment": "x", "footprint": "D-SOD123",
+         "ref": "C1", "mpn": "X1"}],
+        "placements": [{"designator": "D1", "x": 1, "y": 1, "angle": 0,
+                        "footprint": "D-SOD123"}]}
+    got = app.api_emit({"resolution": resolution, "provider": "jlcpcb"})
+    assert "D1,1mm,1mm,Top,180" in got["fileContents"]["cpl.csv"]
+    assert got["notes"][-1].startswith("rotation table: JLCPCB (")
+    got = app.api_emit({"resolution": resolution, "provider": "pcbway"})
+    assert "D1,1mm,1mm,Top,0" in got["fileContents"]["pcbway_cpl.csv"]
+    assert got["notes"] == [
+        "rotation table: none for PCBWay — pcbway_cpl.csv carries the board's own "
+        "angles; no other house's corrections were used"]
+
+
 def test_rotation_rejects_bad_input(app):
     with pytest.raises(ApiError, match="footprint.*lcsc|'footprint' or 'lcsc'"):
         app.api_rotation({"rotationOffsetDeg": 90})
@@ -85,7 +141,7 @@ def test_rotation_rejects_bad_input(app):
 
 def test_rotations_missing_file_is_operational_error(tmp_path):
     app = HendleyApp(db_path=tmp_path / "parts.db",
-                     rotations_path=tmp_path / "nope.json",
+                     rotations_dir=tmp_path / "nope",
                      draft_path=tmp_path / "draft.json")
     with pytest.raises(ApiError) as err:
         app.api_rotations({})
@@ -121,7 +177,7 @@ def test_draft_and_rotations_are_utf8_on_every_platform(app, tmp_path):
     assert app.api_draft_get({"design": "Ω board"})["draft"] == draft
 
     app.api_rotation({"footprint": "R-0603Ω", "rotationOffsetDeg": 90, "note": "µ"})
-    raw = (tmp_path / "cpl-rotations.json").read_bytes()
+    raw = (tmp_path / "cpl-rotations" / "jlcpcb.json").read_bytes()
     assert "R-0603Ω".encode() in raw and b"\r\n" not in raw
 
 
@@ -138,7 +194,7 @@ def test_intake_cache_repopulates_with_later_corrections(tmp_path):
                      datasource_factory=lambda: FakeSource({}),
                      bridge_factory=lambda host: MysteryBridge(),
                      interpreter_factory=lambda: interp,
-                     rotations_path=tmp_path / "rot.json",
+                     rotations_dir=tmp_path / "rot",
                      draft_path=tmp_path / "draft.json",
                      cache_path=tmp_path / "cache.json")
     assert app.api_intake_cache({})["cached"] is None
@@ -178,7 +234,7 @@ def test_intake_cache_does_not_eagerly_judge_a_package(tmp_path):
                      datasource_factory=lambda: FakeSource({}),
                      bridge_factory=lambda host: MysteryBridge(),
                      interpreter_factory=lambda: interp,
-                     rotations_path=tmp_path / "rot.json",
+                     rotations_dir=tmp_path / "rot",
                      draft_path=tmp_path / "draft.json",
                      cache_path=tmp_path / "cache.json")
     intake = app.api_intake({"productionQuantity": 5})

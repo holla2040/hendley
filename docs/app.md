@@ -247,10 +247,13 @@ your mind is one edit away.
   parts DB), survives reloads and Refreshes, and clears with the draft on a
   clean export. A part DNP'd in the schematic stays Fusion's call — the app
   won't un-DNP it.
-- **Placement (CPL)** in each panel edits `data/cpl-rotations.json` — set a
-  rotation correction once (keyed by footprint, never designator) and
-  every later export applies it (details:
-  [CPL rotation corrections](cli.md#cpl-rotation-corrections-datacpl-rotationsjson)).
+- **Placement (CPL)** in each panel shows and edits the rotation table of the
+  PCBA house selected in the title bar, and names that house. Set a correction
+  once (keyed by footprint, never designator) and every later export **to that
+  house** applies it; other houses are unaffected. For JLCPCB,
+  **applies to** narrows it to this LCSC code on this footprint, which wins over
+  the footprint's correction (details:
+  [CPL rotation corrections](cli.md#cpl-rotation-corrections-one-table-per-house)).
 - **Export BOM/CPL** in the title bar stays disabled until every row is
   green, then writes `bom.csv` + `cpl.csv` (+ the release snapshot) to the
   server's output directory. In browsers with the File System Access API it

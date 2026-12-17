@@ -162,6 +162,25 @@ def test_pcba_golden_csvs(tmp_path, monkeypatch, capsys):
     assert "rotation corrected: D1 300° → 30°" in err
 
 
+def test_pcba_for_another_house_ignores_the_jlc_table(tmp_path, monkeypatch, capsys):
+    import hendley.ingestion.fusion.bridge as bridge_mod
+
+    monkeypatch.setattr(bridge_mod, "FusionBridge", FakeBridge)
+    folder = tmp_path / "data" / "cpl-rotations"
+    folder.mkdir(parents=True)
+    (folder / "jlcpcb.json").write_text(json.dumps(ROTATIONS))
+    monkeypatch.chdir(tmp_path)
+    outdir = tmp_path / "out"
+    main(["pcba", "--provider", "pcbway", "-o", str(outdir)])  # no credentials needed
+    assert sorted(p.name for p in outdir.iterdir()) == ["pcbway_bom.csv", "pcbway_cpl.csv"]
+    cpl = (outdir / "pcbway_cpl.csv").read_text()
+    d1 = next(row for row in cpl.splitlines() if row.startswith("D1,"))
+    assert d1.endswith(",300")  # the board's own angle; JLC's table would say 30
+    err = capsys.readouterr().err
+    assert "rotation table: none for PCBWay" in err
+    assert "rotation corrected" not in err
+
+
 def test_jlc_alias_is_pcba(tmp_path, monkeypatch):
     import hendley.ingestion.fusion.bridge as bridge_mod
 

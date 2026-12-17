@@ -65,7 +65,7 @@ hendley scr swaps.json -o changes.scr
 | `hendley library` | Browse the JLC assembly component library. |
 | `hendley fusion PARTS.json` | Validate and optionally enrich Fusion parts-export data. |
 | `hendley stock PARTS.json` | Check BOM inventory and return nonzero on blocking stock problems. |
-| `hendley pcba` (alias: `hendley jlc`) | Generate the JLCPCB PCBA order files (`bom.csv` + `cpl.csv`) from the live Fusion design, rotation-corrected and stock-checked; exits nonzero on stock blockers. |
+| `hendley pcba` (alias: `hendley jlc`) | Generate the JLCPCB PCBA order files (`bom.csv` + `cpl.csv`) from the live Fusion design, rotation-corrected and stock-checked; exits nonzero on stock blockers. `--provider pcbway` writes PCBWay's files instead, with PCBWay's own rotation table. |
 | `hendley mcp` | Run the MCP server on stdio — Claude Code launches it; see [`mcp.md`](mcp.md). |
 | `hendley app` | Start the local web app (the single-page order workbench) on 127.0.0.1 — the primary interface. |
 | `hendley db lookup\|record\|rerank\|remove\|list\|refresh` | The house-parts knowledge base: House Parts with deliberately ranked, audited Part Choices (the AVL). Local SQLite; only `refresh` hits the live API. |
@@ -149,20 +149,42 @@ excluded designators are listed on stderr). Parts with no `LCSC` attribute that
 *are* populated (e.g. connectors you solder yourself) are kept in both files but
 flagged; JLC's uploader lists them unmatched and you leave them unselected.
 
-### CPL rotation corrections (`data/cpl-rotations.json`)
+### CPL rotation corrections: one table per house
+
+Each PCBA house has its own table, `data/cpl-rotations/<house>.json`. Today only
+JLCPCB has one (`jlcpcb.json`). A correction in one table never affects another
+house's files. `--provider` (default `jlcpcb`) chooses the house, and `hendley
+pcba` prints a `rotation table:` line naming the table it used. **A house with no
+table gets the board's own angles, and that line says so**; JLCPCB's corrections
+are never used in its place. `--rotations FILE` names a table file directly; a file
+whose `house` is a different house is refused.
+
+`hendley pcba --provider pcbway` writes `pcbway_bom.csv` + `pcbway_cpl.csv`. The
+placement file uses the same columns as JLCPCB's. There is no stock check: PCBWay
+has no live stock source. To start a table for PCBWay, set a correction in the app
+with PCBWay selected.
 
 Some library footprints are drawn with a zero-orientation different from what
 JLC's feeder data expects — those parts need the same manual rotation in JLC's
-order preview on **every** order. `data/cpl-rotations.json` records each fix
+order preview on **every** order. `data/cpl-rotations/jlcpcb.json` records each fix
 once, keyed by **library footprint name** (never the designator: the flaw belongs
 to the library model and follows it into every design that uses it). An entry
 that names a footprint applies only to that footprint, even if it also has an
-LCSC code; the code decides only when no footprint is recorded. `hendley pcba` adds each matched part's
+LCSC code; the code decides only when no footprint is recorded.
+
+**One part that differs from its footprint.** JLC can hold two parts on the same
+footprint at different angles. Add an entry with `"partOnly": true`, the `lcsc` and
+the `footprint`: it wins over the footprint's entry, for that part on that footprint
+only. An offset of `0` there means the part needs no correction. Both keys are
+required. In the app, set **applies to** in the Placement panel. Example:
+`{"lcsc": "C123", "footprint": "SO08", "partOnly": true, "rotationOffsetDeg": 90}`.
+
+`hendley pcba` adds each matched part's
 `rotationOffsetDeg` (positive = counterclockwise, JLC's convention) to its board
 angle. When a part needs hand-rotating in the preview, add an entry — it never
 needs fixing again.
 
-**Redrawn diode and LED footprints need no correction.** From `holla` library
+**Redrawn diode and LED footprints need no correction at JLCPCB.** From `holla` library
 version 797 they have the cathode on the left at 0°, which is JLC's convention:
 `D-SMA-DO214AC`, `D-SMB-DO214AA`, `D-SMC-DO214AB`, `D-SMP-DO220AA`, `D-SOD-123`,
 `D-SOD-323`, `D-SOD-523`, `D-0603`, `LED-0603-CHIP`, `LED-0805-CHIP`. Confirmed in
