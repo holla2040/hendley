@@ -118,6 +118,9 @@ class MyAdapter:
   (`len(designators) * quantityPer`); the at-order quantity (× board count)
   was already enforced by the strategy at resolve time. Match what *your*
   provider's template expects and say so in the module docstring.
+- **Call `require_confirmed(resolution)` first in `export`** (`hendley.pinout`), before
+  the output folder is made. It raises while a person has not confirmed a flagged part's
+  pinout, so no path can write files around the stop.
 - **Placement files use your house's own rotation table.** Call
   `load_rotation_table(self.provider, rotations)` and `export_cpl()` from
   `hendley.providers.cpl`. Add your house to `HOUSES` there. Don't ship a table

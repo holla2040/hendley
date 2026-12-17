@@ -35,6 +35,7 @@ CHECKS = {
     "no-part-choices": "error",      # spec has no House Part / no active choices
     "avl-exhausted": "error",        # choices exist; none satisfies required qty
     "not-in-catalog": "error",       # a code the catalog no longer returns
+    "pinout-unverified": "error",    # a person has not checked the part's pin order
     "insufficient-stock": "error",   # explicit code's stock < required qty
     "substitution": "warning",       # resolved at rank > 1
     "no-code-uncheckable": "warning",  # no spec and no code — nothing to verify
@@ -131,6 +132,9 @@ class RequirementLine:
     # Stable library identity used only to recognize the same engineering intent
     # across designs. Fusion object ids and design-local names never belong here.
     library_identity: dict[str, Any] | None = None
+    # {device, version, library, libraryVersion} as the library names them, kept
+    # even when there is no stable URN: the pinout stop (hendley.pinout) needs it.
+    library_device: dict[str, Any] | None = None
     # Verbatim schematic attributes used as interpretation evidence. These are
     # not identity by themselves; in particular MP/MF remain stale metadata.
     attributes: dict[str, str] = field(default_factory=dict)
@@ -203,6 +207,8 @@ class RequirementLine:
             d["schematicContext"] = dict(self.schematic_context)
         if self.library_identity is not None:
             d["libraryIdentity"] = dict(self.library_identity)
+        if self.library_device is not None:
+            d["libraryDevice"] = dict(self.library_device)
         if self.attributes:
             d["attributes"] = dict(self.attributes)
         if self.family is not None:
@@ -249,6 +255,8 @@ class RequirementLine:
                                if isinstance(d.get("schematicContext"), dict) else None),
             library_identity=(dict(d["libraryIdentity"])
                               if isinstance(d.get("libraryIdentity"), dict) else None),
+            library_device=(dict(d["libraryDevice"])
+                            if isinstance(d.get("libraryDevice"), dict) else None),
             attributes={str(k): str(v) for k, v in
                         dict(d.get("attributes") or {}).items()},
             family=d.get("family"),

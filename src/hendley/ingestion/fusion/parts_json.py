@@ -89,6 +89,7 @@ class DesignPart:
     # reader. Evidence for a reading; never parsed by Python.
     schematic_context: dict | None = None
     library_identity: dict | None = None
+    library_device: dict | None = None  # {device, version, library, libraryVersion}
     attributes: dict[str, str] = field(default_factory=dict)  # raw Fusion attrs
 
     @classmethod
@@ -110,6 +111,8 @@ class DesignPart:
                                if isinstance(d.get("schematicContext"), dict) else None),
             library_identity=(dict(d["libraryIdentity"])
                               if isinstance(d.get("libraryIdentity"), dict) else None),
+            library_device=(dict(d["libraryDevice"])
+                            if isinstance(d.get("libraryDevice"), dict) else None),
             attributes=dict(d.get("attributes") or {}),
         )
 

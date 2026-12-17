@@ -153,6 +153,47 @@ excluded designators are listed on stderr). Parts with no `LCSC` attribute that
 *are* populated (e.g. connectors you solder yourself) are kept in both files but
 flagged; JLC's uploader lists them unmatched and you leave them unselected.
 
+### Pinout stop: parts wired differently per package
+
+Some library devices serve parts whose pins are in different orders. `VREG` in
+`holla` is one symbol for any three-pin regulator: its `-SOT-223` version is wired
+for 1117 types, the others for 78xx types. A part in the matching package can still
+be wired wrong, and the BOM, the stock check and JLC's preview do not show it.
+
+When a populated part uses such a device, `hendley pcba` and `hendley bom` **stop
+before any order file is written**, whatever the house and even with `--no-verify`:
+
+```text
+STOP - check the pinout of U1
+  value:          3.3V
+  part number:    C6186
+  MPN:            AMS1117-3.3 (as typed in the design)
+  JLC's MPN:      AMS1117-3.3
+  version:        VREG-SOT-223 (holla version 859)
+  its pins:       GND 1, VOUT 2 and tab (4), VIN 3 (suits 1117 types)
+  pins read from: holla version 859
+  why:            VREG is one symbol (VIN, GND, VOUT) for any three-pin regulator, ...
+  Compare these pins with the datasheet. If they match, type C6186 and press Enter. Anything else stops:
+```
+
+Type the part number to confirm. Anything else, an empty line included, exits 1 with
+no files. With nobody at a terminal (a pipe, a script, an assistant's shell) the answer
+is always no: run it in your own terminal, or confirm in `hendley app`. **An assistant
+or script must never answer for you.** Order files already in the output folder are
+left alone, and the message says they are from an earlier run.
+
+- **The list** is `data/pinout/flagged.json`: device name, reason, and each version's
+  pins. Add a device there; no code changes. A version that is not listed still stops.
+- **Matching** is by library device name. Data that does not carry one (an old or
+  hand-written file) is matched on the footprint name instead, and the question says so.
+- **Answers** are in `data/pinout/confirmed.json`, with the date: one part number on one
+  device version. The same part is not asked about again. Another part number, another
+  version, or a changed note is. Delete an entry to be asked again.
+- It is separate from `hendley seen`: right in the placement preview says nothing about
+  the pinout.
+- If `data/pinout/flagged.json` is missing or unreadable, no order files are written.
+  `HENDLEY_PINOUT_DIR` points to another folder.
+
 ### CPL rotation corrections: one table per house
 
 Each PCBA house has its own table, `data/cpl-rotations/<house>.json`. Today only

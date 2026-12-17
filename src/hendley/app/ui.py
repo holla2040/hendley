@@ -101,6 +101,7 @@ body.busy, body.busy * { cursor:wait !important; }
 .comp.st-short { background:var(--err-bg); color:var(--chip-fg); }
 .comp.st-pick  { background:var(--warn-bg); color:var(--chip-fg); }
 .comp.st-conf  { background:var(--warn-bg); color:var(--chip-fg); }
+.comp.st-pinout { background:var(--warn-bg); color:var(--chip-fg); }
 .comp.st-dnp   { background:transparent; color:var(--tin);
                  border:1px dashed var(--line); }
 .comp.st-na    { background:var(--panel); color:var(--silk); }
@@ -316,6 +317,7 @@ const $ = id => document.getElementById(id);
 const S = {
   requirements: null,  // intake result — never mutated by order-only picks
   placements: null,
+  pinouts: null,       // flagged parts nobody has confirmed; null = not known
   visualEvidence: null, // Fusion exports; sent to AI only when a part is opened
   uninterpreted: [],   // lines awaiting a spec search (by lineIndex)
   resolution: null,
@@ -536,6 +538,7 @@ async function resolveNow() {
   S.staged = {};   // committed state changed — staged diffs are stale
   adoptAutoLookups();
   await loadPreviewCheck();
+  await loadPinouts();
   render();
   saveDraft();
 }
@@ -552,6 +555,16 @@ async function loadPreviewCheck() {
     } catch (e) { c = null; }
   }
   if (provider() === p) S.previewCheck = c;
+}
+
+// parts whose pin order a person must check before any file is written. This one
+// DOES block: null means "not known", and that keeps the export shut too
+async function loadPinouts() {
+  const asked = S.resolution;
+  let p = null;
+  try { p = (await api("/api/pinout-check", {resolution: {lines: asked.lines}})).pinouts; }
+  catch (e) { msg("pinout check failed: " + e.message, "err"); }
+  if (S.resolution === asked) S.pinouts = p;
 }
 
 /* A dense R/C value on a chip package needs no judgment, so the app looks it
@@ -628,6 +641,10 @@ function needsAck(i) {
   if (!l.ref || !unnamed(i)) return false;
   return !S.acks[lineKey(S.requirements.lines[i])];
 }
+function pinoutsFor(i) {
+  const refs = S.resolution.lines[i].designators;
+  return (S.pinouts || []).filter(p => p.designators.some(d => refs.includes(d)));
+}
 function lineState(i) {
   const l = S.resolution.lines[i];
   const rl = S.requirements.lines[i];
@@ -638,6 +655,7 @@ function lineState(i) {
   if (rl.family && !l.ref) return "pick";
   if (escFor(i)) return "short";
   if (l.ref || l.mpn) {
+    if (pinoutsFor(i).length) return "pinout";
     if ((l.checks || []).some(c => c.check === "unverified")) return "na";
     return "ok";
   }
@@ -687,6 +705,7 @@ function stagedDirty(i) {
 function render() { renderRail(); renderExport(); renderMain(); }
 
 const STATE_BADGE = {ok: "ok", short: "short", pick: "conf", conf: "conf", na: "na",
+                     pinout: "conf",
                      dnp: null};
 
 function railStat(i, state) {
@@ -694,6 +713,7 @@ function railStat(i, state) {
   if (state === "dnp") return isManualDnp(i) ? "DNP · this run" : "DNP";
   if (state === "conf") return "confirm";
   if (state === "pick") return "unpicked";
+  if (state === "pinout") return "pinout?";
   if (state === "na") return "unverified";
   if (state === "short") return "short";
   // The ✓ goes LAST, always. The rail is read by running your eye down its right
@@ -766,10 +786,15 @@ function renderExport() {
   const open = S.uninterpreted.filter(u => !isManualDnp(u.lineIndex));
   const ready = !!S.resolution &&
     (S.resolution.escalations || []).length === 0 &&
-    open.length === 0;
+    open.length === 0 && !!S.pinouts && S.pinouts.length === 0;
   b.setAttribute("aria-disabled", ready ? "false" : "true");
   if (ready) b.removeAttribute("title");
-  else b.title = S.resolution
+  else b.title = S.resolution && !S.pinouts
+    ? "The pinout check did not run — Refresh."
+    : S.resolution && S.pinouts.length
+    ? "Check the pinout of " + S.pinouts.map(p => p.designators.join(" ")).join(", ") +
+      " first."
+    : S.resolution
     ? "Complete the part substitutions — every part in the list must be green."
     : "Refresh the design first.";
 }
@@ -837,7 +862,7 @@ function overviewHtml() {
     ? '<span class="per-board">' + (partial ? "≥ " : "") +
       "$" + (total / r.productionQuantity).toFixed(2) + " / board</span>"
     : "";
-  return exportCardHtml() + preflightHtml() + previewCheckHtml() +
+  return exportCardHtml() + pinoutHtml(S.pinouts || []) + preflightHtml() + previewCheckHtml() +
     '<h2 class="part-title"><span class="spec">Design Overview</span>' +
     perBoard + '</h2>' +
     '<div class="sect tight"><div class="tablewrap"><table>' +
@@ -915,6 +940,48 @@ function seenButtons(c, both) {
     "’s preview</button>" + (both
       ? ' <button class="btn" data-seen="worked-out">I had to turn it — record the ' +
         "correction above</button>" : "") + "</p>";
+}
+
+/* A REAL stop, unlike the two cards above: the export stays shut until the
+   engineer says the chosen part's datasheet matches these pins. */
+function pinoutHtml(items) {
+  const row = (k, v) => "<div><b>" + k + "</b> " + v + "</div>";
+  return items.map(p =>
+    '<div class="card pinout-card"><div class="alert"><b>Stop — check the pinout of ' +
+    esc(p.designators.join(" ")) + "</b></div>" +
+    row("value", esc(p.value || "(none)")) +
+    row("part number", p.code ? '<span class="mono">' + esc(p.code) + "</span>"
+                              : "none chosen yet") +
+    row("MPN", esc(p.mpn || (p.designMpn ? p.designMpn + " (as typed in the design)"
+                                         : "not stated"))) +
+    row("version", '<span class="mono">' + esc(p.device + p.version) + "</span> (" +
+      esc(p.library || "library not stated") +
+      (p.libraryVersion ? " version " + esc(p.libraryVersion) : "") + ")") +
+    row("its pins", "<b>" + esc(p.pins) + "</b>") +
+    row("pins read from", esc(p.asOf || "?")) +
+    (p.library && p.recordedIn && p.library.toLowerCase() !== p.recordedIn.toLowerCase()
+      ? row("warning", "these pins are for library " + esc(p.recordedIn) + ", not " +
+            esc(p.library)) : "") +
+    '<p class="note warn">' + esc(p.matchedOn === "device" ? p.reason : p.note) + "</p>" +
+    (p.code
+      ? '<p><button class="btn" data-pinout="' + S.pinouts.indexOf(p) +
+        '">I checked the datasheet: ' + esc(p.code) + " has these pins</button></p>"
+      : '<p class="note">Choose a part first, then check its pinout.</p>') +
+    '<p class="note">No order files are written until every one of these is confirmed. ' +
+    "If the pins differ, choose another part or another version in Fusion.</p></div>"
+  ).join("");
+}
+
+async function confirmPinout(p) {
+  await run("recording", async () => {
+    const asked = S.resolution;
+    const d = await api("/api/pinout-confirm", {
+      resolution: {lines: asked.lines}, code: p.code, note: p.note});
+    if (S.resolution === asked) S.pinouts = d.pinouts;
+    S.exportResult = null;
+    render();
+    msg("pinout of " + p.code + " on " + p.device + p.version + " recorded", "ok");
+  });
 }
 
 function exportCardHtml() {
@@ -1018,6 +1085,7 @@ function detailHtml(i) {
   const badge = STATE_BADGE[state]
     ? '<span class="badge ' + STATE_BADGE[state] + '">' +
       (state === "conf" ? "confirm" : state === "pick" ? "unpicked" :
+       state === "pinout" ? "check pinout" :
        state === "na" ? "unverified" : state) +
       '</span>' : "";
   // the schematic's own words — never the app's reading of them
@@ -1046,7 +1114,7 @@ function detailHtml(i) {
     esc(l.designators.join(" ")) + '</span><span class="spec">' + esc(title) +
     '</span>' + badge + titleActionsHtml(i) + '</h2>' +
     ackHtml(i) + body + search +
-    '<div class="pane-scroll">' + (l.dnp ? "" : familyHtml(i, key)) +
+    '<div class="pane-scroll">' + pinoutHtml(l.dnp ? [] : pinoutsFor(i)) + (l.dnp ? "" : familyHtml(i, key)) +
     (l.dnp ? "" : resultsHtml(i, key)) +
     placementHtml(i) + "</div>";
 }
@@ -1998,6 +2066,10 @@ function wireMain() {
     b.onclick = () => markSeen(parseInt(rot.dataset.line, 10), rot.dataset.footprint,
                                rot.value, rot.dataset.house, b.dataset.seen);
   });
+  document.querySelectorAll("#main [data-pinout]").forEach(b => {
+    const p = S.pinouts[parseInt(b.dataset.pinout, 10)];
+    b.onclick = () => confirmPinout(p);
+  });
   const card = $("export-card");
   if (card) card.onclick = () => { S.exportResult = null; render(); };
   const un = document.querySelector("#main details.unconf");
@@ -2507,6 +2579,7 @@ async function doExport() {
       d.savedTo = dir.name;
     }
     S.exportResult = d;
+    if (d.pinouts) S.pinouts = d.pinouts;
     S.selected = null;
     render();
     msg(d.readyToUpload

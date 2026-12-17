@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "description": "Library devices whose pins are wired differently from one package version to another, so a part that fits the pads can still be wired wrong. When a design uses one, Hendley writes no order files until a person has checked the chosen part number's datasheet against the pins below. Answers are kept in confirmed.json beside this file.",
+  "howToAddADevice": "Add an object to 'devices': 'device' is the library device name exactly as in Fusion; 'library' and 'asOf' say where the pins were read; 'reason' is shown to the user; 'versions' lists each package version with its library name ('version'), its footprint name ('footprint', used only when a design does not say which device a part is), its 'pins' by lead and what it 'suits'. A version that is not listed still stops the order. Changing a version's pins or suits, or the reason, asks every user of it again.",
+  "devices": [
+    {
+      "device": "VREG",
+      "library": "holla",
+      "asOf": "holla version 859",
+      "reason": "VREG is one symbol (VIN, GND, VOUT) for any three-pin regulator, but its versions are wired for different regulator families. A part in the matching package can still have its pins in another order: an AMS1117 in a DPAK would be wired wrong.",
+      "versions": [
+        {"version": "-SOT-223", "footprint": "SOT-223", "pins": "GND 1, VOUT 2 and tab (4), VIN 3", "suits": "1117 types"},
+        {"version": "-DPAK-TO252", "footprint": "DPAK-TO252", "pins": "VIN 1 (left lead), VOUT 2 (right lead), GND 3 (tab)", "suits": "78xx types"},
+        {"version": "-D2PAK-TO263-3", "footprint": "D2PAK-TO263-3", "pins": "VIN 1, GND 2 (tab), VOUT 3", "suits": "78xx types"},
+        {"version": "-TO-220V", "footprint": "TO-220V", "pins": "VIN 1, GND 2, VOUT 3", "suits": "78xx types"},
+        {"version": "-TO-220H", "footprint": "TO-220H", "pins": "VIN 1, GND 2, VOUT 3", "suits": "78xx types"},
+        {"version": "-SIP3", "footprint": "SIP3", "pins": "VIN 1, GND 2, VOUT 3", "suits": "78xx types"},
+        {"version": "-SIP3-ALT", "footprint": "SIP3-ALT", "pins": "VIN 1, GND 2, VOUT 3", "suits": "78xx types"}
+      ]
+    }
+  ]
+}

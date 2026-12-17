@@ -42,6 +42,7 @@ from pathlib import Path
 from ...datasources.base import DataSource, PartFact
 from ...domain.model import RequirementLine, RequirementsBom, SpecKey, make_check
 from ...knowledge.partsdb import PartsDb
+from ...pinout import library_device
 from ...providers.base import ProviderStrategy
 
 
@@ -119,6 +120,8 @@ def resolve(
             "dnp": line.dnp,
             "spec": line.spec.to_dict() if line.spec else None,
             "housePartId": houses[i]["id"] if houses[i] else None,
+            # which library device, for the pinout stop before any order file
+            "libraryDevice": line.library_device or library_device(line.library_identity),
             "quantityPer": line.quantity_per,
             "requiredQty": required,
             "rankUsed": None,

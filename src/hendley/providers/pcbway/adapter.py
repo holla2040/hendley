@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Callable
 
 from ...domain.model import Check
+from ...pinout import require_confirmed
 from ..cpl import RotationTable, export_cpl, load_rotation_table
 
 # PCBWay's assembly BOM template, per-board quantities.
@@ -41,6 +42,7 @@ class PCBWayAdapter:
         ``rotations`` is a table file or a loaded table (default: PCBWay's own,
         never another house's).
         """
+        require_confirmed(resolution)  # before the folder or a byte is written
         outdir = Path(outdir).expanduser()
         outdir.mkdir(parents=True, exist_ok=True)
         path = outdir / "pcbway_bom.csv"

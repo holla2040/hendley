@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Callable
 
 from ...domain.model import Check
+from ...pinout import require_confirmed
 from ..cpl import RotationTable, export_cpl, load_rotation_table, write_csv
 from .bom_csv import BomLine, blocking_checks
 from .order_files import BOM_FIELDS, natural_key
@@ -55,6 +56,7 @@ class JLCPCBAdapter:
         ``on_note`` receives human-readable notes (rotation corrections
         applied, and whose table was used) as they happen.
         """
+        require_confirmed(resolution)  # before the folder or a byte is written
         outdir = Path(outdir).expanduser()
         outdir.mkdir(parents=True, exist_ok=True)
         note = on_note or (lambda _msg: None)

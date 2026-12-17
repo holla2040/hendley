@@ -254,6 +254,12 @@ your mind is one edit away.
   **applies to** narrows it to this LCSC code on this footprint, which wins over
   the footprint's correction (details:
   [CPL rotation corrections](cli.md#cpl-rotation-corrections-one-table-per-house)).
+- **Stop — check the pinout** appears on the overview and in the part's panel when a
+  part uses a library device that is wired differently per package (`VREG`). It shows
+  the part number and the version's pins by lead. **This one blocks the export**: the
+  row reads `pinout?` and no file is written until you compare the datasheet and press
+  **I checked the datasheet**. The answer is kept for that part number on that version
+  ([details](cli.md#pinout-stop-parts-wired-differently-per-package)).
 - **Check in JLCPCB's preview** on the overview lists the parts nobody has seen in
   the placement preview yet, each a *guess* or *unknown*. It never blocks the export.
   Open a part and press **Looks right in JLCPCB's preview**, or set the correction and

@@ -108,7 +108,8 @@ def is_dnp(part: DesignPart) -> bool:
 def part_from_row(part_row: dict, attrs: dict[str, str],
                   footprint: dict | None = None,
                   library_identity: dict | None = None,
-                  schematic_context: dict | None = None) -> DesignPart:
+                  schematic_context: dict | None = None,
+                  library_device: dict | None = None) -> DesignPart:
     """Map a Part row + its attributes onto the :class:`DesignPart` contract.
 
     The MPN is the ``MPN`` attribute and **only** that. The legacy ``MP`` is NOT
@@ -129,6 +130,7 @@ def part_from_row(part_row: dict, attrs: dict[str, str],
         footprint_geometry=footprint.get("geometry"),
         schematic_context=schematic_context,
         library_identity=library_identity,
+        library_device=library_device,
         quantity=1,
         attributes=dict(attrs),
     )
@@ -331,6 +333,13 @@ def parts_from_rows(part_rows: list[dict], part_attrs: dict, devices: list[dict]
             out.setdefault("packageVariant", package.get("name"))
         # A URN is the minimum stable global identity. Names alone are local.
         return out if out.get("deviceSetUrn") else None
+    def device_names(device: dict, device_set: dict | None) -> dict | None:
+        if not (device_set or {}).get("name"):
+            return None
+        return {"device": device_set["name"], "version": device.get("name") or "",
+                "library": device_set.get("library") or device.get("library"),
+                "libraryVersion": device_set.get("library_version",
+                                                 device.get("library_version"))}
     device_rows = {d["object_id"]: d for d in devices}
     parts: list[DesignPart] = []
     for row in part_rows:
@@ -343,7 +352,8 @@ def parts_from_rows(part_rows: list[dict], part_attrs: dict, devices: list[dict]
                                          or device.get("device_set_object_id"))
             parts.append(part_from_row(row, attrs, package,
                                        stable_identity(device, package, device_set),
-                                       (contexts or {}).get(row["object_id"])))
+                                       (contexts or {}).get(row["object_id"]),
+                                       device_names(device, device_set)))
     parts.sort(key=lambda p: natural_key(p.designator))
     return parts
 

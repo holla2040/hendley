@@ -48,6 +48,58 @@ def cmd_stock(client, args) -> int:
     return 1 if any(r["status"] in STOCK_BLOCKERS for r in rows) else 0
 
 
+def _ask_pinouts(resolution: dict, client=None) -> bool:
+    """Stop until a PERSON has confirmed every flagged pinout (``hendley.pinout``).
+
+    False means write nothing. The answer is typed at a terminal; with nobody at
+    one (a pipe, a script, an assistant's shell) the answer is always no.
+    """
+    from ..pinout import confirm, describe, pending
+
+    items = pending(resolution)
+    if not items:
+        return True
+    if client is not None:
+        from ..datasources.jlc.source import JLCDataSource
+
+        try:  # what the number really is, beside what the design says
+            facts = JLCDataSource(client).verify([x["code"] for x in items if x["code"]])
+            for x in items:
+                fact = facts.get(x["code"])
+                x["jlcMpn"] = (fact.mpn if fact and fact.found
+                               else f"{x['code']} is not in JLC's catalog")
+        except Exception as exc:  # noqa: BLE001 - the stop stands without it
+            print(f"JLC part names not available: {exc}", file=sys.stderr)
+    person = sys.stdin.isatty() and sys.stderr.isatty()
+    left = 0
+    for x in items:
+        print("\n" + describe(x), file=sys.stderr)
+        if not x["code"]:
+            print("  Choose a part number first, then check its pinout.", file=sys.stderr)
+            left += 1
+        elif person:
+            print(f"  Compare these pins with the datasheet. If they match, type {x['code']} "
+                  "and press Enter. Anything else stops: ",
+                  file=sys.stderr, end="", flush=True)
+            if sys.stdin.readline().strip().upper() == x["code"]:
+                record = confirm(x, via="terminal")
+                print(f"  recorded: {x['code']} on {x['device']}{x['version']}, "
+                      f"{record['confirmed']}", file=sys.stderr)
+            else:
+                left += 1
+        else:
+            left += 1
+    if not left:
+        return True
+    print(f"\nerror: no order files written: {left} pinout(s) not confirmed by a person.",
+          file=sys.stderr)
+    if not person:
+        print("Nobody could be asked here. Run this command in your own terminal, or "
+              "confirm in `hendley app`. An assistant or script must not answer for you.",
+              file=sys.stderr)
+    return False
+
+
 def cmd_bom(client, args) -> int:
     """Render a resolution JSON into the provider's upload BOM CSV."""
     from pathlib import Path
@@ -63,6 +115,8 @@ def cmd_bom(client, args) -> int:
         return _cmd_bom_pcbway(args)
 
     design, production_quantity, lines, raw_doc = load_resolution_json(args.resolution_json)
+    if not _ask_pinouts(raw_doc):
+        return 1
     csv_text = render_bom_csv(lines)
     if args.output:
         Path(args.output).write_text(csv_text, encoding="utf-8", newline="")
@@ -100,6 +154,8 @@ def _cmd_bom_pcbway(args) -> int:
     raw_doc = json.loads(Path(args.resolution_json).read_text(encoding="utf-8"))
     if not isinstance(raw_doc, dict):
         raw_doc = {"lines": raw_doc}
+    if not _ask_pinouts(raw_doc):
+        return 1
     csv_text = render_pcbway_csv(raw_doc)
     if args.output:
         Path(args.output).write_text(csv_text, encoding="utf-8", newline="")
@@ -160,6 +216,7 @@ def cmd_pcba(client, args) -> int:
         is_dnp,
         reader_choice,
     )
+    from ..pinout import library_device
     from ..providers.cpl import format_preview_check, load_rotation_table, preview_check
     from ..reporting.stock import STOCK_BLOCKERS, check_stock, format_stock_report
     from ..requirements import requirements_from_design
@@ -232,7 +289,10 @@ def cmd_pcba(client, args) -> int:
                 "comment": ln.comment,
                 "footprint": ln.footprint,
                 "ref": ln.provider_ref(provider),
+                "lcsc": ln.provider_ref("jlcpcb"),
                 "mpn": ln.mpn,
+                "designMpn": ln.attributes.get("MPN"),
+                "libraryDevice": ln.library_device or library_device(ln.library_identity),
                 "manufacturer": ln.manufacturer,
                 "dnp": ln.dnp,
                 "quantityPer": ln.quantity_per,
@@ -248,6 +308,13 @@ def cmd_pcba(client, args) -> int:
     }
 
     outdir = Path(args.outdir).expanduser()
+    if not _ask_pinouts(resolution, None if args.no_verify else client):
+        old = [p.name for p in (outdir / f for f in (
+            "bom.csv", "cpl.csv", "pcbway_bom.csv", "pcbway_cpl.csv")) if p.exists()]
+        if old:
+            print(f"warning: {', '.join(old)} in {outdir} are from an EARLIER run; "
+                  "do not upload them for this design.", file=sys.stderr)
+        return 1
     paths = Adapter().export(
         resolution, outdir, rotations=args.rotations,
         on_note=lambda msg: print(msg, file=sys.stderr))

@@ -132,6 +132,7 @@ def requirements_from_design(
         key = (part.jlc_code or "", mpn or "", family or "", spec, comment or "",
                footprint, dnp, tuple(sorted(attributes.items())),
                json.dumps(part.library_identity, sort_keys=True) if part.library_identity else "",
+               json.dumps(part.library_device, sort_keys=True) if part.library_device else "",
                unresolved_instance)
         g = groups.setdefault(key, {"part": part, "designators": [], "dnp": dnp,
                                     "footprint": footprint, "comment": comment,
@@ -156,6 +157,7 @@ def requirements_from_design(
             footprint_geometry=part.footprint_geometry,
             schematic_context=g.get("context"),
             library_identity=part.library_identity,
+            library_device=part.library_device,
             attributes=g["attributes"],
             family=g["family"],
             spec=g["spec"],

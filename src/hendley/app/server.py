@@ -34,6 +34,8 @@ Endpoints (all JSON):
   picked part. The engineer never fills in database fields.
 - ``POST /api/approve``           — record queue answers to the knowledge store
 - ``POST /api/emit``              — gate + export order files (+ snapshot when clean)
+- ``POST /api/pinout-check``      — flagged parts whose pinout nobody has confirmed
+- ``POST /api/pinout-confirm``    — a person's answer to one of those (never automatic)
 - ``GET  /api/snapshots``         — release snapshots in the output dir
 - ``GET  /api/snapshot?name=``    — one snapshot document
 - ``GET  /api/rotations?provider=`` — one PCBA house's CPL rotation table
@@ -1467,6 +1469,18 @@ class HendleyApp:
             raise ApiError("'resolution' must be a resolution document")
         provider = body.get("provider") or resolution.get("provider") or "jlcpcb"
         notes: list[str] = []
+        from ..pinout import CHECK, summary
+
+        unchecked = self._pinouts(resolution)
+        if unchecked:  # nothing is written until a person has answered
+            return {
+                "provider": provider, "files": [], "fileContents": {},
+                "blockers": [{"check": CHECK, "severity": "error", "message": summary(x)}
+                             for x in unchecked],
+                "pinouts": unchecked, "readyToUpload": False, "snapshot": None,
+                "notes": ["No files were written. Any order files already in "
+                          + f"{self.outdir} are from an earlier run."],
+            }
         if provider == "pcbway":
             from ..providers.pcbway.adapter import PCBWayAdapter
 
@@ -1500,6 +1514,38 @@ class HendleyApp:
             "snapshot": snapshot,
             "notes": notes,
         }
+
+    # -- pinouts -------------------------------------------------------------
+
+    @staticmethod
+    def _pinouts(resolution) -> list[dict]:
+        from ..pinout import pending
+
+        if not isinstance(resolution, dict):
+            raise ApiError("'resolution' must be a resolution document")
+        try:
+            return pending(resolution)
+        except ValueError as exc:
+            raise ApiError(str(exc), status=503)
+
+    def api_pinout_check(self, body: dict) -> dict:
+        """The flagged parts whose pinout no person has confirmed yet."""
+        return {"pinouts": self._pinouts(body.get("resolution"))}
+
+    def api_pinout_confirm(self, body: dict) -> dict:
+        """The engineer compared this part's datasheet with the pins on screen. Only
+        their click gets here. It must answer a question this resolution is really
+        asking, in the words that were shown: ``code`` and ``note`` verbatim."""
+        from ..pinout import confirm
+
+        item = next((x for x in self._pinouts(body.get("resolution"))
+                     if x["code"] and x["code"] == body.get("code")
+                     and x["note"] == body.get("note")), None)
+        if item is None:
+            raise ApiError("that is not a pinout this design is asking about now; "
+                           "look at the question again")
+        confirm(item, via="app")
+        return {"pinouts": self._pinouts(body.get("resolution"))}
 
     # -- rotations -----------------------------------------------------------
 
@@ -1715,6 +1761,8 @@ POST_ROUTES = {
     "/api/key": "api_key",
     "/api/approve": "api_approve",
     "/api/emit": "api_emit",
+    "/api/pinout-check": "api_pinout_check",
+    "/api/pinout-confirm": "api_pinout_confirm",
     "/api/rotation": "api_rotation",
     "/api/preview-check": "api_preview_check",
     "/api/seen": "api_seen",

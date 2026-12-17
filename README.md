@@ -229,6 +229,14 @@ leaves the engine in board context. If the MCP proxy is wedged on a return,
 toggle the server or restart Fusion once. The guide is
 [`docs/app.md`](docs/app.md).
 
+### Pinout stop
+
+Some library devices, such as the three-pin regulator `VREG`, are wired differently from
+one package to another, so a part that fits can still be wired wrong. When a design uses
+one, Hendley writes no order files until you have checked the chosen part's datasheet and
+confirmed it, in the terminal or the app. Details:
+[Pinout stop](docs/cli.md#pinout-stop-parts-wired-differently-per-package).
+
 ### Part rotation, per PCBA house
 
 Some footprints are drawn at a different zero angle from the one the assembly
