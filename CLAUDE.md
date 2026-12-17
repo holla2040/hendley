@@ -456,9 +456,11 @@ concrete `providers/*` or `datasources/jlc` — only the base protocols.
     (`HENDLEY_FUSION_READER=script`, `hendley pcba --reader script`).
   - `object_model.py` — **read-only scripts run inside Fusion** (`adsk.electron`,
     2707.1.23): `active_context()` (which design is active — the wrong-design
-    guard), `read_snapshot()` (the whole design in one script: parts,
-    attributes, library identity, pads, symbols, pin nets, and the board's
-    placements **without leaving the schematic**), `land_geometry()` (the land
+    guard), `read_snapshot()` (one script: parts, attributes, library
+    identity, and the board's placements **without leaving the schematic**),
+    `read_details()` (pads, symbols and pin nets, in small pieces with
+    timeouts; **never read many pins in one script**, it can hang Fusion, see
+    `docs/fusion-notes.md`), `land_geometry()` (the land
     MEASURED from the library's pads, in mm — Python measures, it never names
     the package), `read_preflight()` (unrouted connections, DRC/ERC errors,
     DRC-not-run, unsaved changes — warnings only), `library_lookup()`
