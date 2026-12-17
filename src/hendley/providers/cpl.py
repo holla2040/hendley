@@ -18,6 +18,15 @@ true`` names that LCSC code AND that footprint, and wins for exactly that pair.
 ``build_cpl_rows`` applies the result: ``rotation = (angle + rotationOffsetDeg) % 360``, positive =
 counterclockwise.
 
+Position corrections
+--------------------
+A ``partOnly`` entry may also carry ``"positionOffsetMm": {"x": 0, "y": -1.0}``,
+for a house that draws the part off its pads. It is the move in mm in the
+FOOTPRINT'S OWN FRAME at board angle 0, seen from the top; it is turned by the
+element's board angle (not the corrected CPL angle) and added to the position.
+Bottom-side parts are NOT moved: how a house reads a mirrored part's angle has
+not been measured, so the direction would be a guess. The notes say so each time.
+
 Seen, guess, unknown
 --------------------
 A house's zero angle can differ between two parts on ONE footprint (JLCPCB holds
@@ -34,6 +43,7 @@ from __future__ import annotations
 
 import csv
 import json
+import math
 import re
 from dataclasses import dataclass, field
 from datetime import date
@@ -105,6 +115,14 @@ def load_rotation_table(house: str, path: str | Path | None = None,
         if c.get("seen") and not c.get("partOnly"):
             raise ValueError(f"{path}: only a partOnly entry can be marked seen: "
                              f"{json.dumps(c, ensure_ascii=False)}")
+        if "positionOffsetMm" in c:
+            off = c["positionOffsetMm"]
+            if not (c.get("partOnly") and isinstance(off, dict) and set(off) == {"x", "y"}
+                    and all(type(v) in (int, float) and math.isfinite(v)
+                            for v in off.values())):
+                raise ValueError(f"{path}: 'positionOffsetMm' needs a partOnly entry and "
+                                 "numbers for exactly 'x' and 'y': "
+                                 f"{json.dumps(c, ensure_ascii=False)}")
     return RotationTable(house, path, corrections)
 
 
@@ -317,6 +335,22 @@ def forget_seen(house: str, code: str, footprint: str, *, path: str | Path | Non
 # CPL assembly
 # ---------------------------------------------------------------------------
 
+def _shifted(value: float, delta: float) -> float:
+    """``value`` moved by ``delta`` mm; untouched when there is no move."""
+    if not delta:
+        return value
+    moved = round(value + delta, 6)
+    return int(moved) if float(moved).is_integer() else moved
+
+
+def _turned(offset: dict, angle: float) -> tuple[float, float]:
+    """A footprint-frame offset as board x, y at ``angle`` degrees CCW."""
+    a = math.radians(angle)
+    # + 0.0 turns -0.0 into 0.0
+    return (round(offset["x"] * math.cos(a) - offset["y"] * math.sin(a), 6) + 0.0,
+            round(offset["x"] * math.sin(a) + offset["y"] * math.cos(a), 6) + 0.0)
+
+
 def build_cpl_rows(
     parts: list[DesignPart], placements: list[Placement], corrections: list[dict] | None = None
 ) -> tuple[list[dict], list[dict]]:
@@ -324,7 +358,9 @@ def build_cpl_rows(
 
     Returns ``(rows, applied)`` where ``applied`` records each correction that
     fired (designator, raw angle, corrected rotation, matched key) so callers
-    can surface what changed.
+    can surface what changed. An entry with a position offset adds ``shift``
+    (board x, y in mm), or ``shiftRefused`` for a bottom-side part, which keeps
+    its position.
     """
     corrections = corrections or []
     part_by_desig = {p.designator: p for p in parts}
@@ -334,7 +370,7 @@ def build_cpl_rows(
         part = part_by_desig.get(pl.designator)
         if not pl.populate or (part is not None and is_dnp(part)):
             continue
-        rotation = pl.angle
+        rotation, x, y = pl.angle, pl.x, pl.y
         c = rotation_for(corrections, part.jlc_code if part else None, pl.footprint)
         if c:
             rotation = (rotation + c["rotationOffsetDeg"]) % 360
@@ -348,11 +384,20 @@ def build_cpl_rows(
                                 else c.get("lcsc") or c.get("footprint")),
                 }
             )
+            offset = c.get("positionOffsetMm")
+            if offset and (offset["x"] or offset["y"]):
+                if pl.mirror:
+                    applied[-1]["shiftRefused"] = True
+                else:
+                    dx, dy = _turned(offset, pl.angle)
+                    x, y = _shifted(pl.x, dx), _shifted(pl.y, dy)
+                    applied[-1]["shift"] = (dx, dy)
+                    applied[-1]["moved"] = ((pl.x, pl.y), (x, y))
         rows.append(
             {
                 "Designator": pl.designator,
-                "Mid X": f"{pl.x}mm",
-                "Mid Y": f"{pl.y}mm",
+                "Mid X": f"{x}mm",
+                "Mid Y": f"{y}mm",
                 "Layer": "Bottom" if pl.mirror else "Top",
                 "Rotation": rotation,
             }
@@ -390,6 +435,16 @@ def export_cpl(resolution: dict, path: Path, table: RotationTable,
             continue
         note(f"rotation corrected: {a['designator']} {a['rawAngle']}° → "
              f"{a['rotation']}° (matched {a['matched']})")
+    for a in applied:
+        if a.get("shift"):
+            (x0, y0), (x1, y1) = a["moved"]
+            dx, dy = a["shift"]
+            note(f"position corrected: {a['designator']} {x0},{y0} → {x1},{y1} mm "
+                 f"(moved x {dx:+g}, y {dy:+g}; matched {a['matched']})")
+        elif a.get("shiftRefused"):
+            note(f"position NOT corrected: {a['designator']} is on the bottom side, where "
+                 f"the correction's direction has not been checked; it ships at the board's "
+                 f"own position — check it in {table.label}'s preview (matched {a['matched']})")
     if table.path is None:
         note(f"rotation table: none for {table.label} — {path.name} carries the "
              "board's own angles; no other house's corrections were used")

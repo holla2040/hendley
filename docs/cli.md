@@ -188,6 +188,21 @@ required. In the app, set **applies to** in the Placement panel. Example:
 angle. When a part needs hand-rotating in the preview, add an entry — it never
 needs fixing again.
 
+**A part drawn off its pads.** When the house's preview shows the right angle but the
+wrong position, a `partOnly` entry can also carry a move in mm:
+
+`{"lcsc": "C99124", "footprint": "DPAK-TO252", "partOnly": true, "rotationOffsetDeg": 90, "positionOffsetMm": {"x": 0, "y": -1.0}}`
+
+`x` and `y` are in the **footprint's own frame at board angle 0**, seen from the top.
+Hendley turns the move by the element's board angle (not the corrected angle) and adds
+it to `Mid X`/`Mid Y`, so that part at board angle 90 moves 1 mm toward +x. It applies
+to that part on that footprint at that house only. Every moved part gets a `position
+corrected:` line with its old and new position. **Bottom-side parts are not moved**: the
+direction there has not been checked in a preview, so the part ships at the board's own
+position and a `position NOT corrected:` line says so. Edit the table file to set one;
+`hendley seen` and the app keep it but cannot set it, and `hendley seen --remove`
+deletes it with the rest of the entry.
+
 **Parts nobody has checked yet.** JLC's zero angle goes with the LCSC number, not the
 package: PCA9685PW and SC16IS752IPW share `IC-TSSOP-28` and need 0° and 270°. So a
 footprint's correction is only a guess for a part nobody has looked at. Every
@@ -229,8 +244,8 @@ boards made before then still use those footprints.
 
 Known caveat: `Mid X`/`Mid Y` is the footprint **origin** (not the part
 centroid), relative to the board origin — JLC's preview normally normalizes
-this; if a part previews off-pad, that's an origin mismatch worth recording
-alongside the rotations.
+this. If a part previews off its pads, check the footprint's origin first; if the
+footprint is right, record a `positionOffsetMm` for that part (above).
 
 ## The workflow
 

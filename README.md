@@ -242,6 +242,9 @@ every part on that footprint. For JLCPCB, **applies to** can limit it to one LCS
 code on that footprint, for a part that JLC holds at a different angle from the
 rest.
 
+An entry for one part can also move it, for a part the house draws off its pads.
+Each move is printed; bottom-side parts are not moved.
+
 JLC can hold two parts on one footprint at different angles, so each run ends with a
 list of the parts nobody has checked in JLC's placement preview yet. It never blocks
 the files. Record a part once you have checked it, in the app or with

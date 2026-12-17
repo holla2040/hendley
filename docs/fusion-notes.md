@@ -695,5 +695,6 @@ parts need the same hand-rotate in JLC's order preview on *every* submission.
 Corrections are keyed by **library footprint name**, or by LCSC code when no
 footprint is recorded (never designator — the error is a property of the library
 model and follows it across designs); `rotationOffsetDeg` is **positive = counterclockwise** (JLC's
-convention); applied as `(angle + offset) % 360`. When the user reports a part
+convention); applied as `(angle + offset) % 360`. One part's
+entry can also move its position (`positionOffsetMm`, see `docs/cli.md`). When the user reports a part
 needed rotating in the preview, add an entry.

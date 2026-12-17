@@ -19,7 +19,9 @@ from hendley.ingestion.fusion.live_design import (
 from hendley.ingestion.fusion.parts_json import DesignPart
 from hendley.providers.cpl import (
     CPL_FIELDS,
+    RotationTable,
     build_cpl_rows,
+    export_cpl,
     format_preview_check,
     forget_seen,
     load_rotation_table,
@@ -534,3 +536,70 @@ def test_a_refused_read_raises_instead_of_reading_as_empty(monkeypatch):
         bridge.read("electronics.Attribute")
     monkeypatch.setattr(bridge, "call_tool", lambda name, args: {"items": []})
     assert bridge.read("electronics.Board") == {"items": []}  # empty stays empty
+
+
+# -- position corrections -----------------------------------------------------
+
+DPAK_SHIFT = {"lcsc": "C99124", "footprint": "DPAK-TO252", "partOnly": True,
+              "rotationOffsetDeg": 90, "positionOffsetMm": {"x": 0, "y": -1.0}}
+
+
+def _cpl(code, x, y, angle, corrections, mirror=False):
+    rows, applied = build_cpl_rows(
+        [DesignPart(designator="Q1", jlc_code=code)],
+        [Placement("Q1", x, y, angle, mirror=mirror, footprint="DPAK-TO252")], corrections)
+    return (rows[0]["Mid X"], rows[0]["Mid Y"], rows[0]["Rotation"]), applied
+
+
+@pytest.mark.parametrize("ref,code,board,expected", [
+    ("Q1", "C99124", (16, 106, 0), ("16mm", "105mm", 90)),
+    ("Q2", "C99124", (41, 106, 90), ("42mm", "106mm", 180)),
+    ("Q3", "C28969", (66, 106, 0), ("66mm", "105mm", 90)),
+    ("Q4", "C28969", (91, 106, 90), ("92mm", "106mm", 180)),
+    ("U1", "C55509", (16, 78, 0), ("16mm", "77mm", 0)),
+    ("U2", "C55509", (41, 78, 90), ("42mm", "78mm", 90)),
+])
+def test_the_dpak_parts_move_toward_their_leads(ref, code, board, expected):
+    """The committed JLCPCB entries on steinmetz-jlc-power-test-2."""
+    table = load_rotation_table(
+        "jlcpcb", directory=Path(__file__).parents[1] / "data" / "cpl-rotations")
+    assert _cpl(code, *board, table.corrections)[0] == expected
+
+
+def test_a_position_offset_turns_with_the_board_angle_not_the_corrected_one():
+    assert _cpl("C99124", 10, 10, 180, [DPAK_SHIFT])[0] == ("10mm", "11mm", 270)
+    assert _cpl("C99124", 10, 10, 270, [DPAK_SHIFT])[0] == ("9mm", "10mm", 0)
+    assert _cpl("C99124", 10, 10, 30, [DPAK_SHIFT])[0] == ("10.5mm", "9.133975mm", 120)
+
+
+def test_no_position_offset_leaves_the_position_exactly_as_read():
+    plain = {k: v for k, v in DPAK_SHIFT.items() if k != "positionOffsetMm"}
+    got, applied = _cpl("C99124", 10.1234567, -3.0, 0, [plain])
+    assert got == ("10.1234567mm", "-3.0mm", 90) and "shift" not in applied[0]
+    assert _cpl("C1", 10, 10, 0, [DPAK_SHIFT])[0] == ("10mm", "10mm", 0)
+
+
+def test_moves_are_printed_and_the_bottom_side_is_refused_out_loud(tmp_path):
+    resolution = {
+        "lines": [{"designators": ["Q1", "Q2"], "ref": "C99124"}],
+        "placements": [
+            {"designator": "Q1", "x": 16, "y": 106, "angle": 0, "footprint": "DPAK-TO252"},
+            {"designator": "Q2", "x": 41, "y": 106, "angle": 90, "mirror": True,
+             "footprint": "DPAK-TO252"}]}
+    notes: list[str] = []
+    export_cpl(resolution, tmp_path / "cpl.csv",
+               RotationTable("jlcpcb", tmp_path / "t.json", [DPAK_SHIFT]), notes.append)
+    assert any(n.startswith("position corrected: Q1 16,106 → 16,105 mm") for n in notes)
+    assert any(n.startswith("position NOT corrected: Q2 is on the bottom") for n in notes)
+    assert "Q2,41mm,106mm,Bottom,180" in (tmp_path / "cpl.csv").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("change", [
+    {"partOnly": False}, {"positionOffsetMm": {"y": -1.0}}, {"positionOffsetMm": None},
+    {"positionOffsetMm": {"x": 0, "y": "-1"}}, {"positionOffsetMm": {"x": 0, "y": 1, "z": 0}},
+])
+def test_a_malformed_position_offset_is_refused(tmp_path, change):
+    path = tmp_path / "jlcpcb.json"
+    path.write_text(json.dumps({"house": "jlcpcb", "corrections": [{**DPAK_SHIFT, **change}]}))
+    with pytest.raises(ValueError, match="positionOffsetMm"):
+        load_rotation_table("jlcpcb", path)
