@@ -52,6 +52,35 @@ def test_refresh_through_the_script_reader_matches_the_row_reader(tmp_path, monk
     assert essentials(script) == essentials(rows)
 
 
+def test_refresh_stops_when_fusion_hangs_in_the_preflight(tmp_path, monkeypatch):
+    import pytest
+
+    from hendley.app.server import ApiError
+
+    monkeypatch.delenv("HENDLEY_FUSION_READER", raising=False)
+    after = []
+
+    class Hangs(golden.FakeBridge):
+        hung = False
+
+        def execute_script(self, source):
+            if self.hung:
+                after.append(source)
+            if "airWires" not in source:
+                return {"success": False, "error": "not in this fake"}
+            self.hung = True
+            raise TimeoutError("timed out")
+
+        def read_all(self, *args, **kw):
+            if self.hung:
+                after.append(args)
+            return super().read_all(*args, **kw)
+
+    with pytest.raises(ApiError, match="Fusion did not answer"):
+        _app(tmp_path, Hangs()).api_intake({"productionQuantity": 1})
+    assert after == []
+
+
 def test_the_page_shows_the_board_check_as_warnings_only():
     from hendley.app.ui import PAGE_HTML
 

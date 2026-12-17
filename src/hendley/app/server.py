@@ -344,7 +344,7 @@ class HendleyApp:
             bridge = self._bridge_factory(body.get("fusionHost") or self.fusion_host)
             placements = None
             if reader_choice() == "script":  # HENDLEY_FUSION_READER; rows by default
-                design, parts, placements = extract_design_script(bridge)
+                design, parts, placements = extract_design_script(bridge, details=True)
             else:
                 design, parts = extract_schematic(bridge)
             preflight = self._preflight(bridge)
@@ -402,12 +402,14 @@ class HendleyApp:
     def _preflight(bridge) -> dict | None:
         """Board readiness as Fusion already knows it (unrouted connections,
         DRC errors, DRC not run): warnings for the page, never a gate. ``None``
-        when the bridge cannot say."""
+        when the bridge cannot say. A Fusion that stopped answering ends the intake."""
         if not hasattr(bridge, "execute_script"):
             return None
+        from ..ingestion.fusion.object_model import FusionNotAnswering, read_preflight
         try:
-            from ..ingestion.fusion.object_model import read_preflight
             return read_preflight(bridge)
+        except FusionNotAnswering:
+            raise  # hung: the reads that follow must not be sent
         except Exception:  # noqa: BLE001 — advisory; intake must not depend on it
             return None
 

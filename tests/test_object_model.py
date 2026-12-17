@@ -4,6 +4,7 @@ script would print. The live half of the parity gate is
 ``scripts/reader_parity.py``.
 """
 
+import ast
 import json
 import re
 
@@ -24,7 +25,8 @@ from hendley.requirements import requirements_from_design
 U = om.UNITS_PER_MM  # 320,000 internal units per mm (measured)
 
 SCRIPTS = {"context": om.CONTEXT_SCRIPT, "snapshot": om.SNAPSHOT_SCRIPT,
-           "preflight": om.PREFLIGHT_SCRIPT, "library": om.LIBRARY_SCRIPT}
+           "detail": om.DETAIL_SCRIPT, "preflight": om.PREFLIGHT_SCRIPT,
+           "library": om.LIBRARY_SCRIPT}
 
 
 # -- the no-edit rule ---------------------------------------------------------
@@ -92,23 +94,54 @@ def golden_snapshot(board: bool = True, active: str = "schematic") -> dict:
         "deviceSets": [], "packages": packages, "elements": elements if board else None}
 
 
+def script_name(source: str) -> str:
+    """Which of Hendley's scripts this is, whatever request it carries."""
+    marks = {"def _hendley_snapshot(": "snapshot", "def _hendley_detail(": "detail",
+             "airWires": "preflight", "manager.executeQuery(": "library"}
+    return next((name for mark, name in marks.items() if mark in source), "context")
+
+
+def script_request(source: str) -> dict:
+    """The request a script carries: json.loads('...')."""
+    return json.loads(ast.literal_eval(re.search(r"json\.loads\(('.*')\)", source).group(1)))
+
+
 class ScriptBridge:
-    """Answers scripts; refuses every row read and every EAGLE command."""
+    """Answers scripts; refuses every row read and every EAGLE command. A
+    detail request is answered from the snapshot document's gates and pads."""
 
     def __init__(self, host=None, port=27182, timeout=60, **documents):
         self.documents = documents or {"snapshot": golden_snapshot()}
         self.scripts = []
 
     def execute_script(self, source):
-        for name, script in SCRIPTS.items():
-            if source.split("def run(")[-1] == script.split("def run(")[-1] or (
-                    name == "library" and "manager.executeQuery(" in source):
-                self.scripts.append(name)
-                if name not in self.documents:
-                    return {"success": False, "error": f"no {name} document in this fake"}
-                return {"success": True,
-                        "message": "HENDLEY-JSON:" + json.dumps(self.documents[name]) + "\n"}
-        raise AssertionError("unknown script")
+        name = script_name(source)
+        self.scripts.append(name)
+        if name == "snapshot" and name in self.documents:
+            # what the real script no longer reads must not arrive with it
+            doc = json.loads(json.dumps(self.documents[name]))
+            for row in doc["packages"]:
+                row.pop("smds", None), row.pop("pads", None)
+            for row in doc["parts"]:
+                row.pop("gates", None)
+        elif name == "detail":
+            doc = self.detail(script_request(source))
+        elif name in self.documents:
+            doc = self.documents[name]
+        else:
+            return {"success": False, "error": f"no {name} document in this fake"}
+        return {"success": True, "message": "HENDLEY-JSON:" + json.dumps(doc) + "\n"}
+
+    def detail(self, request):
+        snap = self.documents["snapshot"]
+        part = snap["parts"][request["index"]]
+        assert part["name"] == request["name"]
+        if request["what"] == "pins":
+            return {"total": 0, "gates": part["gates"]}
+        device = next(d for d in snap["devices"] if d["object_id"] == part["device_object_id"])
+        package = next(p for p in snap["packages"]
+                       if p["object_id"] == device["package_object_id"])
+        return {"total": 0, "smds": package["smds"], "pads": package["pads"]}
 
     def read(self, entity_type, obj=None):
         raise AssertionError(f"the script reader must not read rows ({entity_type})")
@@ -324,7 +357,9 @@ def test_geometry_and_context_reach_the_requirement_line():
     snap["packages"][0].update(soic(8, 5.4))  # R-0603's package, for the sake of numbers
     snap["parts"][0]["gates"] = [{"instance": "R1", "sheet": 2, "symbol": "R",
                                   "pins": [["1", "VIN", ["1"], False], ["2", None, ["2"], True]]}]
-    design, parts, placements = extract_design_script(ScriptBridge(snapshot=snap))
+    _, plain, _ = extract_design_script(ScriptBridge(snapshot=snap))
+    assert all(p.footprint_geometry is None and p.schematic_context is None for p in plain)
+    design, parts, placements = extract_design_script(ScriptBridge(snapshot=snap), details=True)
     r1 = parts[[p.designator for p in parts].index("R1")]
     assert r1.footprint_geometry["pads"] == 8
     assert r1.schematic_context == {
@@ -548,11 +583,12 @@ def _fake_design():
     return schematic, board
 
 
-def _run_in_fake_fusion(source, monkeypatch, capsys, queries=None):
+def _run_in_fake_fusion(monkeypatch, capsys, queries=None, design=None):
+    """A bridge that really runs each script it is sent, against the fake design."""
     import sys
     import types
 
-    schematic, board = _fake_design()
+    schematic, board = design or _fake_design()
     document = _Obj(name="demo sch", objectType="adsk::electron::SchematicDocument",
                     isModified=True, schematic=schematic)
     app = _Obj(version="2707.1.23", activeDocument=document, documents=_List([document]))
@@ -573,20 +609,29 @@ def _run_in_fake_fusion(source, monkeypatch, capsys, queries=None):
     adsk.core, adsk.electron = core, electron
     for name, module in (("adsk", adsk), ("adsk.core", core), ("adsk.electron", electron)):
         monkeypatch.setitem(sys.modules, name, module)
-    namespace: dict = {}
-    exec(compile(source, "<fusion script>", "exec"), namespace)  # noqa: S102
-    namespace["run"](None)
 
-    class Printed:
-        def execute_script(self, _source):
+    class Running:
+        timeout = 60
+
+        def __init__(self):
+            self.sent = []  # (script name, time limit)
+
+        def execute_script(self, source):
+            self.sent.append((script_name(source), self.timeout))
+            namespace: dict = {}
+            exec(compile(source, "<fusion script>", "exec"), namespace)  # noqa: S102
+            namespace["run"](None)
             return {"success": True, "message": capsys.readouterr().out}
 
-    return Printed()
+    return Running()
 
 
 def test_snapshot_script_runs_and_feeds_the_reader(monkeypatch, capsys):
-    bridge = _run_in_fake_fusion(om.SNAPSHOT_SCRIPT, monkeypatch, capsys)
-    design, parts, placements = extract_design_script(bridge)
+    bridge = _run_in_fake_fusion(monkeypatch, capsys)
+    design, parts, placements = extract_design_script(bridge, details=True)
+    # U1 pins, its land, U2 pins; the land both share is read once, GND1 never
+    assert bridge.sent == [("snapshot", 60)] + [("detail", om.PIECE_TIMEOUT)] * 3
+    assert bridge.timeout == 60
     assert design == "demo"
     assert [p.designator for p in parts] == ["U1", "U2"]  # the supply symbol is not a part
     u1 = parts[0]
@@ -605,8 +650,121 @@ def test_snapshot_script_runs_and_feeds_the_reader(monkeypatch, capsys):
             by_name["U2"].populate, by_name["U2"].footprint) == (12.7, 22.5, True, False, "SO16")
 
 
+# -- small pieces: the 2026-12-16 hang ------------------------------------------
+
+class _Untouchable:
+    """Raises on any use: stands where a pin, net or pad list would be."""
+
+    def __getattr__(self, name):
+        raise AssertionError(f"the order-file reader touched .{name}")
+
+
+def test_order_files_read_no_pins_nets_or_library_pads(monkeypatch, capsys):
+    """Fusion 2707.1.23 hung while a script read many pins (2026-12-16)."""
+    schematic, board = _fake_design()
+    for part in schematic.parts._items:
+        part.instances = _Untouchable()
+        if part.device.package:
+            part.device.package.smds = part.device.package.pads = _Untouchable()
+    bridge = _run_in_fake_fusion(monkeypatch, capsys, design=(schematic, board))
+    _, parts, placements = extract_design_script(bridge)
+    assert len(parts) == len(placements) == 2
+    assert [name for name, _ in bridge.sent] == ["snapshot"]
+    for word in ("pins", "instances", "net", "smds", "pads", "padNumbers", "contacts"):
+        assert not re.search(rf"\.{word}\b", om.SNAPSHOT_SCRIPT), word
+
+
+def test_a_big_part_is_read_in_pieces_and_put_back_together(monkeypatch, capsys):
+    schematic, board = _fake_design()
+    u1 = schematic.parts.item(0)
+    reads = []
+
+    class Counted(_List):
+        def item(self, i):
+            reads.append(i)
+            return super().item(i)
+
+    def pins(first, count):
+        return Counted(_Obj(name=f"P{i}", net=_Obj(name=f"N{i}"), padNumbers=[str(i)],
+                            isUnconnectMarked=False) for i in range(first, first + count))
+
+    gates = [(1, 30), (31, 70)]  # 100 pins over two gates: a piece crosses them
+    u1.instances = _List(_Obj(name=f"U1{i}", sheet=1, gate=_Obj(symbol=_Obj(name=f"S{i}")),
+                              pins=pins(*span)) for i, span in enumerate(gates))
+    u1.device.package.smds = _List(
+        _Obj(name=str(i), x=i * U, y=0, dx=U // 2, dy=U, angle=0.0, layer=1)
+        for i in range(1, 91))
+    bridge = _run_in_fake_fusion(monkeypatch, capsys, design=(schematic, board))
+
+    def counting(source, run=bridge.execute_script):
+        reads.clear()
+        out = run(source)
+        assert len(reads) <= om.DETAIL_PIECE
+        return out
+
+    bridge.execute_script = counting
+    _, parts, _ = extract_design_script(bridge, details=True)
+    context = parts[0].schematic_context
+    assert [p["pin"] for p in context["pins"]] == [f"P{i}" for i in range(1, 101)]
+    assert context["pins"][99] == {"pin": "P100", "net": "N100", "pads": ["100"]}
+    assert context["symbols"] == ["S0", "S1"]
+    assert parts[0].footprint_geometry["pads"] == 90
+    # U1: 3 scripts of pins, 3 of pads; U2: 1 of pins
+    assert [name for name, _ in bridge.sent] == ["snapshot"] + ["detail"] * 7
+
+
+def test_the_preflight_pages_its_lists(monkeypatch, capsys):
+    schematic, board = _fake_design()
+    board.airWires = _List(_Obj(signal=_Obj(name="GND" if i % 2 else "VIN"))
+                           for i in range(250))
+    board.errors = _List(_Obj(errorType=2, state=0, code=7, description=f"E{i}", layer=1,
+                              x=0, y=0) for i in range(120))
+    bridge = _run_in_fake_fusion(monkeypatch, capsys, design=(schematic, board))
+    report = om.read_preflight(bridge)
+    assert report["board"]["airwiresBySignal"] == {"VIN": 125, "GND": 125}
+    assert [e["description"] for e in report["board"]["errors"]] == [f"E{i}" for i in range(120)]
+    assert len(report["schematic"]["errors"]) == 1
+    assert bridge.sent == [("preflight", om.PIECE_TIMEOUT)] * 3
+
+
+@pytest.mark.parametrize(("failure", "words"), [
+    (TimeoutError("timed out"), "did not answer within 15 s"),
+    (ConnectionResetError("reset"), "closed the connection")])
+def test_a_fusion_that_stops_answering_is_sent_nothing_more(monkeypatch, capsys, failure,
+                                                            words):
+    bridge = _run_in_fake_fusion(monkeypatch, capsys)
+
+    def hang(source, run=bridge.execute_script):
+        if script_name(source) == "detail":
+            bridge.sent.append(("detail", bridge.timeout))
+            raise failure
+        return run(source)
+
+    bridge.execute_script = hang
+    with pytest.raises(om.FusionNotAnswering) as err:
+        extract_design_script(bridge, details=True)
+    assert words in str(err.value) and "reading the pins of U1" in str(err.value)
+    assert [name for name, _ in bridge.sent] == ["snapshot", "detail"]
+    assert bridge.timeout == 60
+
+
+def test_pcba_says_so_when_fusion_hangs_and_writes_nothing(tmp_path, monkeypatch, capsys):
+    import hendley.ingestion.fusion.bridge as bridge_mod
+
+    class Hung(ScriptBridge):
+        def execute_script(self, source):
+            self.scripts.append(source)
+            raise TimeoutError("timed out")
+
+    monkeypatch.setattr(bridge_mod, "FusionBridge", Hung)
+    outdir = tmp_path / "out"
+    assert main(["pcba", "--no-verify", "--reader", "script", "--outdir", str(outdir)]) == 1
+    assert "error: Fusion did not answer" in capsys.readouterr().err
+    assert not outdir.exists()
+
+
 def test_preflight_script_runs(monkeypatch, capsys):
-    report = om.read_preflight(_run_in_fake_fusion(om.PREFLIGHT_SCRIPT, monkeypatch, capsys))
+    report = om.read_preflight(_run_in_fake_fusion(monkeypatch, capsys))
     assert report["board"]["airwires"] == 2
     assert report["board"]["airwiresBySignal"] == {"GND": 2}
     assert [e["description"] for e in report["board"]["errors"]] == ["Clearance"]
@@ -622,7 +780,7 @@ def test_preflight_script_runs(monkeypatch, capsys):
 
 
 def test_context_and_library_scripts_run(monkeypatch, capsys):
-    ctx = om.active_context(_run_in_fake_fusion(om.CONTEXT_SCRIPT, monkeypatch, capsys))
+    ctx = om.active_context(_run_in_fake_fusion(monkeypatch, capsys))
     assert (ctx["activeKind"], ctx["activeDocument"]) == ("schematic", "demo sch")
     assert ctx["schematicPath"].endswith("demo sch.sch")
     assert ctx["boardPath"].endswith("demo brd.brd")
@@ -631,7 +789,7 @@ def test_context_and_library_scripts_run(monkeypatch, capsys):
     queries = om.library_queries(text="it's 100%")
     source = om.LIBRARY_SCRIPT.replace("__HENDLEY_REQUEST__",
                                        repr(json.dumps({"queries": queries})))
-    out = om.run_script(_run_in_fake_fusion(source, monkeypatch, capsys, asked), source)
+    out = om.run_script(_run_in_fake_fusion(monkeypatch, capsys, asked), source)
     assert asked == [(queries[0][1], 25)]  # the SQL reaches Fusion exactly as composed
     assert out["queries"][0]["rows"] == [{"ref": "r1", "component": "R"}]
 

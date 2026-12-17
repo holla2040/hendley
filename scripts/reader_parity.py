@@ -59,7 +59,7 @@ def main() -> int:
     problems: list[str] = []
 
     t = time.time()
-    s_design, s_parts, s_place = extract_design_script(bridge)
+    s_design, s_parts, s_place = extract_design_script(bridge, details=True)
     t_script = time.time() - t
     t = time.time()
     r_design, r_parts = extract_schematic(bridge)

@@ -129,8 +129,11 @@ them. If Fusion cannot answer, one line says so.
 **`--reader script`** (or `HENDLEY_FUSION_READER=script`; default `rows`) reads
 the design with one read-only script through Fusion's object model instead of
 the row read tool. It reads the board without switching Fusion to it, so the
-active tab stays where it was, and it adds the measured land and the symbol and
-pin nets to each part for the app's readings. Both readers write byte-identical
+active tab stays where it was. `hendley pcba` reads no pins, nets or library
+pads this way: a large pin read hung Fusion on 2026-12-16 (`docs/fusion-notes.md`,
+"Never read many pins in one script"). The app's Refresh does add the measured
+land and the symbol and pin nets to each part, in small scripts of one part
+each, and stops if Fusion does not answer. Both readers write byte-identical
 `bom.csv` / `cpl.csv`; `python scripts/reader_parity.py` checks that on the
 open design. Needs Fusion 2707.1.23 or later.
 

@@ -14,6 +14,15 @@ object model and print one JSON document. Measured on Fusion 2707.1.23
 - Coordinates are integers in internal units, **320,000 per mm**. Everything
   leaving this module is in millimetres.
 
+⛔ **No script may read many pins, nets or pads.** On 2026-12-16 Fusion 2707.1.23
+hung and Windows closed it while another project's script read every pin-to-pad
+connection of 15 ICs back to back, a 100-pin one among them. So the snapshot
+(all that ``bom.csv`` and ``cpl.csv`` need) reads no pin, net or library pad.
+Whoever needs those calls :func:`read_details`, which asks for one part per
+script and at most ``DETAIL_PIECE`` pins or pads at a time, each script with its
+own ``PIECE_TIMEOUT``. If Fusion does not answer, nothing more is sent
+(:class:`FusionNotAnswering`). The preflight's lists are paged the same way.
+
 ⛔ Every script here is **getters only**. Hendley never changes a design: no
 setter, no ``add…``, no ``deleteMe``, no ``route…``, no ``runDrc``, no
 ``executeCommands``, no ``get3dPcbDesign``. ``tests/test_object_model.py``
@@ -23,11 +32,17 @@ holds that line by scanning the script text.
 from __future__ import annotations
 
 import json
+import urllib.error
 from collections import Counter
 
 from .bridge import BridgeError
 
 UNITS_PER_MM = 320000
+
+# See the module docstring: large reads hung Fusion on 2026-12-16.
+DETAIL_PIECE = 40  # pins or pads of ONE part per script
+PREFLIGHT_PIECE = 100  # unrouted connections and errors per script
+PIECE_TIMEOUT = 15  # seconds for each of these small scripts
 
 # Error.errorType as Fusion returns it (measured; the ErrorTypes enum is off by
 # one: it says 0/1/2/3). Error.state matches its enum.
@@ -115,19 +130,8 @@ def _hendley_snapshot():
                 "object_id": pkg_ids[key], "name": pkg.name, "headline": pkg.headline,
                 "library": pkg.library, "library_urn": pkg.libraryUrn, "urn": pkg.urn,
                 "locally_modified": bool(pkg.locallyModified),
-                "library_locally_modified": bool(pkg.libraryLocallyModified),
-                "smds": [], "pads": []}
+                "library_locally_modified": bool(pkg.libraryLocallyModified)}
             out["packages"].append(row)
-            # The land is an enrichment: a getter that fails here must not
-            # cost the BOM (this is a preview API and has changed before).
-            try:
-                smds, pads = pkg.smds, pkg.pads
-                row["smds"] = [[s.name, s.x, s.y, s.dx, s.dy, s.angle, s.layer]
-                               for s in (smds.item(i) for i in range(smds.count))]
-                row["pads"] = [[p.name, p.x, p.y, p.drill, p.diameter]
-                               for p in (pads.item(i) for i in range(pads.count))]
-            except Exception as exc:
-                note("land of %s not readable: %s" % (pkg.name, str(exc).splitlines()[0]))
         return pkg_ids[key]
 
     def deviceset_id(ds):
@@ -169,25 +173,8 @@ def _hendley_snapshot():
         row = {"object_id": i + 1, "name": p.name, "value": p.value,
                "deviceset_object_id": deviceset_id(ds), "device_object_id": device_id(dev, ds),
                "attributes": [[a.name, a.value, bool(a.fromDevice)]
-                              for a in (attrs.item(j) for j in range(attrs.count))],
-               "gates": []}
+                              for a in (attrs.item(j) for j in range(attrs.count))]}
         out["parts"].append(row)
-        try:  # symbol and pin nets: evidence for a reading, never the BOM
-            insts = p.instances
-            for j in range(insts.count):
-                inst = insts.item(j)
-                gate = inst.gate
-                pins = inst.pins
-                sheet = inst.sheet  # a sheet NUMBER on 2707.1.23
-                row["gates"].append({
-                    "instance": inst.name,
-                    "sheet": sheet if isinstance(sheet, int) else getattr(sheet, "number", None),
-                    "symbol": gate.symbol.name if gate and gate.symbol else None,
-                    "pins": [[q.name, q.net.name if q.net else None, list(q.padNumbers),
-                              bool(q.isUnconnectMarked)]
-                             for q in (pins.item(k) for k in range(pins.count))]})
-        except Exception as exc:
-            note("symbol/pins of %s not readable: %s" % (p.name, str(exc).splitlines()[0]))
     if brd is not None:
         out["elements"] = []
         els = brd.elements
@@ -203,27 +190,82 @@ def run(_context):
     print("HENDLEY-JSON:" + json.dumps(_hendley_snapshot()))
 '''
 
+# One part's pins ("pins") or its library package's pads ("land"), items
+# start..start+limit only. Never widen this to several parts.
+DETAIL_SCRIPT = _PRELUDE + r'''
+def _hendley_detail(request):
+    ctx, sch, brd = _hendley_context()
+    part = None
+    if sch is not None and request["index"] < sch.parts.count:
+        part = sch.parts.item(request["index"])
+    if part is None or part.name != request["name"]:
+        return {"error": "the design changed while it was being read"}
+    first, last = request["start"], request["start"] + request["limit"]
+    out = {"total": 0}
+
+    def piece(items):
+        """The items of this list that fall inside first..last."""
+        base = out["total"]
+        out["total"] = base + items.count
+        for i in range(max(first - base, 0), min(last - base, items.count)):
+            yield items.item(i)
+
+    if request["what"] == "land":
+        pkg = part.device.package
+        out["smds"] = [[s.name, s.x, s.y, s.dx, s.dy, s.angle, s.layer] for s in piece(pkg.smds)]
+        out["pads"] = [[p.name, p.x, p.y, p.drill, p.diameter] for p in piece(pkg.pads)]
+        return out
+    out["gates"] = []
+    insts = part.instances
+    for j in range(insts.count):
+        inst = insts.item(j)
+        gate = inst.gate
+        sheet = inst.sheet  # a sheet NUMBER on 2707.1.23
+        pins = []
+        for q in piece(inst.pins):
+            net = q.net
+            pins.append([q.name, net.name if net else None, list(q.padNumbers),
+                         bool(q.isUnconnectMarked)])
+        out["gates"].append({
+            "instance": inst.name,
+            "sheet": sheet if isinstance(sheet, int) else getattr(sheet, "number", None),
+            "symbol": gate.symbol.name if gate and gate.symbol else None,
+            "pins": pins})
+    return out
+
+def run(_context):
+    request = json.loads(__HENDLEY_REQUEST__)
+    try:
+        out = _hendley_detail(request)
+    except Exception as exc:
+        out = {"error": str(exc).splitlines()[0] if str(exc) else type(exc).__name__}
+    print("HENDLEY-JSON:" + json.dumps(out))
+'''
+
 PREFLIGHT_SCRIPT = _PRELUDE + r'''
 def run(_context):
+    request = json.loads(__HENDLEY_REQUEST__)
+    first, last = request["start"], request["start"] + request["limit"]
     ctx, sch, brd = _hendley_context()
     out = {"context": ctx, "board": None, "schematic": None}
     if brd is not None:
         air = brd.airWires
         by_signal = {}
-        for i in range(air.count):
+        for i in range(first, min(last, air.count)):
             name = air.item(i).signal.name
             by_signal[name] = by_signal.get(name, 0) + 1
         errs = brd.errors
         out["board"] = {
             "checked": bool(brd.checked), "airwires": air.count, "airwiresBySignal": by_signal,
+            "errorCount": errs.count,
             "errors": [[e.errorType, e.state, e.code, e.description, e.layer, e.x, e.y]
-                       for e in (errs.item(i) for i in range(errs.count))]}
+                       for e in (errs.item(i) for i in range(first, min(last, errs.count)))]}
     if sch is not None:
         errs = sch.errors
         out["schematic"] = {
-            "checked": bool(sch.checked),
+            "checked": bool(sch.checked), "errorCount": errs.count,
             "errors": [[e.errorType, e.state, e.code, e.description, e.sheet, e.s1, e.s2, e.s3]
-                       for e in (errs.item(i) for i in range(errs.count))]}
+                       for e in (errs.item(i) for i in range(first, min(last, errs.count)))]}
     print("HENDLEY-JSON:" + json.dumps(out))
 '''
 
@@ -249,14 +291,47 @@ def run(_context):
 '''
 
 
-def run_script(bridge, source: str) -> dict:
+class FusionNotAnswering(BridgeError):
+    """Fusion hung or went away. Send it nothing more in this run."""
+
+
+def _with_request(script: str, request: dict) -> str:
+    return script.replace("__HENDLEY_REQUEST__", repr(json.dumps(request)))
+
+
+def _execute(bridge, source: str, timeout: int | None, doing: str) -> dict:
+    """``execute_script`` with its own time limit, and a hang said in words."""
+    usual = getattr(bridge, "timeout", None)
+    if timeout and usual:
+        bridge.timeout = min(timeout, usual)
+    limit = getattr(bridge, "timeout", None)
+    try:
+        return bridge.execute_script(source) or {}
+    except (TimeoutError, ConnectionError, urllib.error.URLError) as exc:
+        reason = getattr(exc, "reason", exc)
+        if isinstance(reason, TimeoutError):
+            what = f"did not answer within {limit} s" if limit else "did not answer"
+        elif isinstance(exc, urllib.error.URLError):
+            raise  # never reached: the CLI explains the setup
+        else:
+            what = "closed the connection"
+        raise FusionNotAnswering(
+            f"Fusion {what} while {doing}. Stopped; nothing more was sent. Look at the "
+            "Fusion window: it may be hung, or waiting on a dialog") from exc
+    finally:
+        if timeout and usual:
+            bridge.timeout = usual
+
+
+def run_script(bridge, source: str, timeout: int | None = None,
+               doing: str = "running a read-only script") -> dict:
     """Run one read-only script and return the JSON document it printed.
 
     The marker is searched for, never assumed to be first: a script that
     crashed Fusion's handler leaves its output at the start of the next
     client's response (probe 7.3).
     """
-    result = bridge.execute_script(source) or {}
+    result = _execute(bridge, source, timeout, doing)
     if result.get("success") is False:
         detail = str(result.get("error") or result.get("message") or result)
         if "command dialog is open" in detail:
@@ -340,9 +415,10 @@ def check_rows_match_active_design(bridge, entity: str, row_path: str | None) ->
 # ---------------------------------------------------------------------------
 
 def read_snapshot(bridge) -> dict:
-    """The whole design — parts, attributes, library identity, land geometry,
-    symbols, pin nets and board placements — in one read-only script."""
-    snap = run_script(bridge, SNAPSHOT_SCRIPT)
+    """What the BOM and the placement file need — parts, attributes, library
+    identity and board placements — in one read-only script. No pins, nets or
+    library pads: see :func:`read_details` and the module docstring."""
+    snap = run_script(bridge, SNAPSHOT_SCRIPT, doing="reading the parts and placements")
     ctx = snap.get("context") or {}
     if not ctx.get("schematicPath"):
         raise BridgeError(
@@ -350,6 +426,63 @@ def read_snapshot(bridge) -> dict:
             f"'{ctx.get('activeDocument')}' ({ctx.get('activeKind')}); open the "
             "design's schematic tab" + "".join(f"; {n}" for n in ctx.get("notes") or []))
     return snap
+
+
+def _read_pieces(bridge, index: int, name: str, what: str, doing: str) -> list[dict]:
+    """Every piece of one part's pins or land, one small script each."""
+    pieces, start = [], 0
+    while True:
+        out = run_script(bridge, _with_request(DETAIL_SCRIPT, {
+            "index": index, "name": name, "what": what, "start": start,
+            "limit": DETAIL_PIECE}), timeout=PIECE_TIMEOUT, doing=doing)
+        if out.get("error"):
+            raise BridgeError(out["error"])
+        pieces.append(out)
+        start += DETAIL_PIECE
+        if start >= out["total"]:
+            return pieces
+
+
+def read_details(bridge, snap: dict) -> None:
+    """Add each part's symbols and pin nets, and each package's pads, to a
+    snapshot. Evidence for the app's readings, never needed for the order files.
+
+    One part per script, a big part in several. What cannot be read is noted and
+    left out, but a Fusion that stops answering stops the whole read.
+    """
+    notes = snap["context"].setdefault("notes", [])
+    devices = {d["object_id"]: d for d in snap.get("devices") or []}
+    packages = {p["object_id"]: p for p in snap.get("packages") or []}
+    measured = set()
+    for index, part in enumerate(snap.get("parts") or []):
+        package_id = (devices.get(part.get("device_object_id")) or {}).get("package_object_id")
+        if not package_id:
+            continue  # a supply symbol or a frame: not a part
+        name = part["name"]
+        try:
+            pieces = _read_pieces(bridge, index, name, "pins", f"reading the pins of {name}")
+            gates = pieces[0]["gates"]
+            for later in pieces[1:]:
+                for gate, more in zip(gates, later["gates"]):
+                    gate["pins"] += more["pins"]
+            part["gates"] = gates
+        except FusionNotAnswering:
+            raise
+        except BridgeError as exc:
+            notes.append(f"symbol/pins of {name} not readable: {exc}")
+        package = packages.get(package_id)
+        if package is None or package_id in measured:
+            continue
+        measured.add(package_id)
+        try:
+            pieces = _read_pieces(bridge, index, name, "land",
+                                  f"reading the pads of {package['name']} ({name})")
+            for key in ("smds", "pads"):
+                package[key] = [row for piece in pieces for row in piece[key]]
+        except FusionNotAnswering:
+            raise
+        except BridgeError as exc:
+            notes.append(f"land of {package['name']} not readable: {exc}")
 
 
 def land_geometry(package: dict) -> dict | None:
@@ -505,14 +638,40 @@ def snapshot_elements(snap: dict) -> list[dict] | None:
 # Order preflight
 # ---------------------------------------------------------------------------
 
+def _preflight_piece(bridge, start: int) -> dict:
+    return run_script(bridge, _with_request(PREFLIGHT_SCRIPT, {
+        "start": start, "limit": PREFLIGHT_PIECE}), timeout=PIECE_TIMEOUT,
+        doing="reading the board's unrouted connections and errors")
+
+
+def _preflight_rows(raw: dict) -> int:
+    """The longest list the preflight still has to page through."""
+    board, schematic = raw.get("board") or {}, raw.get("schematic") or {}
+    return max(board.get("airwires", 0), board.get("errorCount", 0),
+               schematic.get("errorCount", 0))
+
+
 def read_preflight(bridge) -> dict:
     """What Fusion already knows about the board's readiness, read only.
 
     Nothing is run: no DRC, no ERC, no ratsnest. Airwires and most copper
     errors are live in Fusion (probe 4.4); ``checked`` says whether DRC has
-    run since the last edit.
+    run since the last edit. The lists come ``PREFLIGHT_PIECE`` rows per script.
     """
-    raw = run_script(bridge, PREFLIGHT_SCRIPT)
+    raw = _preflight_piece(bridge, 0)
+    start = PREFLIGHT_PIECE
+    while start < _preflight_rows(raw):
+        more = _preflight_piece(bridge, start)
+        if _preflight_rows(more) != _preflight_rows(raw):
+            raise BridgeError("the design changed while its readiness was being read")
+        for side in ("board", "schematic"):
+            if raw.get(side):
+                raw[side]["errors"] += more[side]["errors"]
+        if raw.get("board"):
+            nets = Counter(raw["board"]["airwiresBySignal"])
+            nets.update(more["board"]["airwiresBySignal"])
+            raw["board"]["airwiresBySignal"] = dict(nets)
+        start += PREFLIGHT_PIECE
     ctx = raw.get("context") or {}
     out: dict = {"design": ctx.get("activeDocument"), "notes": list(ctx.get("notes") or []),
                  "unsaved": sorted(d["name"] for d in ctx.get("documents") or []
@@ -653,9 +812,7 @@ def library_lookup(bridge, mpn: str | None = None, lcsc: str | None = None,
     queries = library_queries(mpn, lcsc, text, package, library, limit)
     if not queries:
         return {"error": "give at least one of mpn, lcsc, text, package or library"}
-    source = LIBRARY_SCRIPT.replace(
-        "__HENDLEY_REQUEST__", repr(json.dumps({"queries": queries})))
-    raw = run_script(bridge, source)
+    raw = run_script(bridge, _with_request(LIBRARY_SCRIPT, {"queries": queries}))
     if raw.get("error"):
         return {"available": False,
                 "error": f"Fusion library index not available: {raw['error']}"}

@@ -425,6 +425,32 @@ Facts the code relies on (probe sections 2.1, 2.2, 2.4, 4.2 to 4.4):
   (`HENDLEY-JSON:`) because a crashed script's output can lead the next
   client's response.
 
+### ⛔ Never read many pins in one script (2026-12-16)
+
+On 2026-12-16 Fusion 2707.1.23 hung and Windows closed it while another
+project's script read every pin-to-pad connection of 15 ICs back to back, a
+100-pin one among them. Hendley's script reader did the same kind of read: every
+pin, net name and library pad of the design in one script. It had not hung
+Fusion itself, but nothing guaranteed that. Since then:
+
+- **The order-file read touches no pins, nets or library pads.** `bom.csv` and
+  `cpl.csv` never used them. `read_snapshot()` reads parts, attributes, library
+  identity and placements only.
+- **Whoever needs pins or pads asks in small pieces**: `read_details()` sends one
+  script per part, at most 40 pins or pads each (`DETAIL_PIECE`), with 15 s per
+  script (`PIECE_TIMEOUT`). Only the app's Refresh asks, and only with
+  `HENDLEY_FUSION_READER=script`; so does `scripts/reader_parity.py`.
+- **The preflight reads no pins**; its unrouted connections and errors come 100
+  per script (`PREFLIGHT_PIECE`), with the same time limit.
+- **If Fusion does not answer, Hendley stops** with a message saying what it was
+  reading, and sends nothing more (`FusionNotAnswering`). The one exception:
+  when the preflight of `hendley pcba` hangs, the design is already read, so the
+  files are still written and one line says the preflight is not available.
+- **Live on 2026-12-16** (30-part board): the order-file read took 0.05 s and the
+  preflight 0.06 s. **Not yet run in live Fusion:** the pin and pad pieces, and a
+  preflight with more than 100 rows, which needs a second script. Those are
+  tested offline only, against a stand-in object model.
+
 ### Old facts re-tested
 
 - No-op `EDIT` latch: two no-op `EDIT .s1;` dispatches did not latch (probe).

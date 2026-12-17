@@ -47,6 +47,7 @@ from dataclasses import dataclass
 from .bridge import BridgeError, FusionBridge
 from .object_model import (
     check_rows_match_active_design,
+    read_details,
     read_snapshot,
     snapshot_elements,
     snapshot_rows,
@@ -416,16 +417,21 @@ def reader_choice(explicit: str | None = None) -> str:
     return choice
 
 
-def extract_design_script(bridge: FusionBridge) -> tuple[str, list[DesignPart],
-                                                         list[Placement] | None]:
+def extract_design_script(bridge: FusionBridge, details: bool = False
+                          ) -> tuple[str, list[DesignPart], list[Placement] | None]:
     """Design name, parts and placements from one read-only script.
 
     Placements are ``None`` when the board is not readable from here (its tab
-    is closed); the caller then reads the board the old way. Besides what the
-    row reader gives, parts carry the measured land (``footprint_geometry``)
-    and their symbol and pin nets (``schematic_context``).
+    is closed); the caller then reads the board the old way.
+
+    ``details=True`` also reads the measured land (``footprint_geometry``) and
+    the symbol and pin nets (``schematic_context``), in many small scripts. Only
+    the app's readings use them. Leave it off for order files: pin reads are
+    what hung Fusion on 2026-12-16 (:mod:`object_model`).
     """
     snap = read_snapshot(bridge)
+    if details:
+        read_details(bridge, snap)
     rows = snapshot_rows(snap)
     if not rows["parts"]:
         raise BridgeError("no schematic parts readable — the schematic is empty")
