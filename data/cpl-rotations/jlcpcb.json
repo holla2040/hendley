@@ -667,6 +667,70 @@
       "verified": "2026-12-16 steinmetz-jlc-sot4-test order preview, U3, U4, uploaded with this correction applied, board 0 and 90: JLC showed the part right, pin 1 marks matched and the leads were on the pads. holla library version 835 redrew SOT95P280X145-6N turned +90 under this name; the old drawing needs 270",
       "seen": "2026-12-16",
       "confirmed": "as-shipped"
+    },
+    {
+      "lcsc": "C99124",
+      "mpn": "AOD4184A",
+      "footprint": "DPAK-TO252",
+      "partOnly": true,
+      "rotationOffsetDeg": 90,
+      "verified": "2026-12-16 steinmetz-jlc-power-test order preview, Q1, Q2, uploaded with no correction, board 0 and 90: orientation measured there; the 90 is worked out from it and has not been uploaded again. Not yet checked by a person"
+    },
+    {
+      "lcsc": "C28969",
+      "mpn": "AOD403",
+      "footprint": "DPAK-TO252",
+      "partOnly": true,
+      "rotationOffsetDeg": 90,
+      "verified": "2026-12-16 steinmetz-jlc-power-test order preview, Q3, Q4, uploaded with no correction, board 0 and 90: orientation measured there; the 90 is worked out from it and has not been uploaded again. Not yet checked by a person"
+    },
+    {
+      "lcsc": "C55509",
+      "mpn": "L78M05CDT-TR",
+      "footprint": "DPAK-TO252",
+      "partOnly": true,
+      "rotationOffsetDeg": 0,
+      "verified": "2026-12-16 steinmetz-jlc-power-test order preview, U1, U2, uploaded with no correction, board 0 and 90: JLC showed the part right. Not yet checked by a person"
+    },
+    {
+      "lcsc": "C15077",
+      "mpn": "L7805CD2T-TR",
+      "footprint": "D2PAK-TO263-3",
+      "partOnly": true,
+      "rotationOffsetDeg": 90,
+      "verified": "2026-12-16 steinmetz-jlc-power-test order preview, U3, U4, uploaded with no correction, board 0 and 90: orientation measured there; the 90 is worked out from it and has not been uploaded again. Angle only: the part also sat 4.9 mm toward the tab, because the footprint's origin is the centre of the tab pad; a rotation correction cannot fix that. Not yet checked by a person"
+    },
+    {
+      "lcsc": "C347421",
+      "mpn": "LM2596S-5.0",
+      "footprint": "D2PAK-TO263-5",
+      "partOnly": true,
+      "rotationOffsetDeg": 270,
+      "verified": "2026-12-16 steinmetz-jlc-power-test order preview, U5, U6, uploaded with no correction, board 0 and 90: orientation measured there; the 270 is worked out from it and has not been uploaded again. Not yet checked by a person"
+    },
+    {
+      "lcsc": "C73018",
+      "mpn": "XL6019E1",
+      "footprint": "D2PAK-TO263-5",
+      "partOnly": true,
+      "rotationOffsetDeg": 90,
+      "verified": "2026-12-16 steinmetz-jlc-power-test order preview, U7, U8, uploaded with no correction, board 0 and 90: orientation measured there; the 90 is worked out from it and has not been uploaded again. Not yet checked by a person"
+    },
+    {
+      "lcsc": "C842818",
+      "mpn": "2SD882",
+      "footprint": "SOT-89",
+      "partOnly": true,
+      "rotationOffsetDeg": 270,
+      "verified": "2026-12-16 steinmetz-jlc-power-test order preview, Q5, Q6, uploaded with no correction, board 0 and 90: orientation measured there; the 270 is worked out from it and has not been uploaded again. Not yet checked by a person"
+    },
+    {
+      "lcsc": "C668878",
+      "mpn": "BCP56-16-TP",
+      "footprint": "SOT-223",
+      "partOnly": true,
+      "rotationOffsetDeg": 270,
+      "verified": "2026-12-16 steinmetz-jlc-power-test order preview, Q7, Q8, uploaded with no correction, board 0 and 90: orientation measured there; the 270 is worked out from it and has not been uploaded again. Not yet checked by a person"
     }
   ]
 }
