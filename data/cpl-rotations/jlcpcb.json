@@ -3,7 +3,7 @@
   "house": "jlcpcb",
   "description": "Per-footprint CPL rotation corrections for JLCPCB PCBA orders ONLY: each PCBA house has its own table in this folder (<house>.json), and one house's corrections are never applied to another's order. Some library footprints are drawn with a zero-orientation that differs from what JLC's feeder data expects, so those parts need the same manual rotation in JLC's order preview on every submission. This file records each such correction ONCE, keyed by part identity (not designator — the error is a property of the library model/footprint, so it follows the part into every future design). When generating a CPL from a Fusion design, look up each part here (match on footprint; on lcsc only when the entry has no footprint) and add rotationOffsetDeg to the board angle (mod 360).",
   "convention": "rotationOffsetDeg is degrees COUNTERCLOCKWISE (JLC's positive direction; one click of JLC's preview rotate button = +90).",
-  "howToAddAnEntry": "When a part needs hand-rotating in the JLC order preview, record: its LCSC code, MPN, the library footprint name (electronics.Package name from the board read), the offset that fixed it, and the date/design it was verified on. An entry applies to every part on its footprint; an lcsc beside it only records which part it was seen on. If one part needs a different angle from the rest of its footprint, add a second entry with \"partOnly\": true, its lcsc and the footprint: it wins for that part on that footprint only.",
+  "howToAddAnEntry": "When a part needs hand-rotating in the JLC order preview, record: its LCSC code, MPN, the library footprint name (electronics.Package name from the board read), the offset that fixed it, and the date/design it was verified on. An entry applies to every part on its footprint; an lcsc beside it only records which part it was seen on. If one part needs a different angle from the rest of its footprint, add a second entry with \"partOnly\": true, its lcsc and the footprint: it wins for that part on that footprint only. A partOnly entry with a \"seen\" date records that a person checked that part on that footprint in JLCPCB's placement preview; \"confirmed\" is \"as-shipped\" when the preview showed the final angle, \"worked-out\" when the correction was calculated from an upload at another angle. Write these with `hendley seen` or the app, never by guessing.",
   "corrections": [
     {
       "footprint": "D-SOD123",
@@ -75,7 +75,368 @@
       "footprint": "IC-TSSOP-28",
       "partOnly": true,
       "rotationOffsetDeg": 0,
-      "verified": "2026-12-16 steinmetz-jlc-28-test order preview, uploaded with no correction at board 0 and 90: U1, U2: JLC's pin 1 was at upper-left with the leads on the pads, the way the footprint is drawn, so this part needs no correction"
+      "verified": "2026-12-16 steinmetz-jlc-28-test order preview, U1, U2 at board 0 and 90: JLC's orientation matched the board with no correction",
+      "seen": "2026-12-16",
+      "confirmed": "as-shipped"
+    },
+    {
+      "lcsc": "C82942",
+      "mpn": "ME6211C33M5G",
+      "footprint": "SOT23-5",
+      "partOnly": true,
+      "rotationOffsetDeg": 0,
+      "seen": "2026-12-16",
+      "confirmed": "as-shipped",
+      "verified": "2026-12-16 steinmetz-jlc-ic-test order preview, U3, U4 at board 0 and 90: JLC's orientation matched the board with no correction"
+    },
+    {
+      "lcsc": "C7950",
+      "mpn": "LM358DR2G",
+      "footprint": "SO08",
+      "partOnly": true,
+      "rotationOffsetDeg": 0,
+      "seen": "2026-12-16",
+      "confirmed": "as-shipped",
+      "verified": "2026-12-16 steinmetz-jlc-ic-test order preview, U9, U10 at board 0 and 90: JLC's orientation matched the board with no correction"
+    },
+    {
+      "lcsc": "C7258",
+      "mpn": "MAX3232CSE+T",
+      "footprint": "IC-SO16",
+      "partOnly": true,
+      "rotationOffsetDeg": 0,
+      "seen": "2026-12-16",
+      "confirmed": "as-shipped",
+      "verified": "2026-12-16 steinmetz-jlc-ic-test order preview, U11, U12 at board 0 and 90: JLC's orientation matched the board with no correction"
+    },
+    {
+      "lcsc": "C2838500",
+      "mpn": "ESP32-C3",
+      "footprint": "QFN50P500X500X80-33N",
+      "partOnly": true,
+      "rotationOffsetDeg": 0,
+      "seen": "2026-12-16",
+      "confirmed": "as-shipped",
+      "verified": "2026-12-16 steinmetz-jlc-ic-test order preview, U19, U20 at board 0 and 90: JLC's orientation matched the board with no correction"
+    },
+    {
+      "lcsc": "C84817",
+      "mpn": "MT3608",
+      "footprint": "SOT95P280X145-6N",
+      "partOnly": true,
+      "rotationOffsetDeg": 270,
+      "seen": "2026-12-16",
+      "confirmed": "worked-out",
+      "verified": "2026-12-16 steinmetz-jlc-ic-test order preview, U5, U6 at board 0 and 90: orientation measured there; the 270 is worked out from it and has not been uploaded again"
+    },
+    {
+      "lcsc": "C52717",
+      "mpn": "STM8S003F3P6TR",
+      "footprint": "20-TSSOP",
+      "partOnly": true,
+      "rotationOffsetDeg": 270,
+      "seen": "2026-12-16",
+      "confirmed": "worked-out",
+      "verified": "2026-12-16 steinmetz-jlc-ic-test order preview, U15, U16 at board 0 and 90: orientation measured there; the 270 is worked out from it and has not been uploaded again"
+    },
+    {
+      "lcsc": "C37593",
+      "mpn": "ADS1115IDGSR",
+      "footprint": "VSSOP-10",
+      "partOnly": true,
+      "rotationOffsetDeg": 270,
+      "seen": "2026-12-16",
+      "confirmed": "worked-out",
+      "verified": "2026-12-16 steinmetz-jlc-ic-test order preview, U13, U14 at board 0 and 90: orientation measured there; the 270 is worked out from it and has not been uploaded again"
+    },
+    {
+      "lcsc": "C8734",
+      "mpn": "STM32F103C8T6",
+      "footprint": "LQFP48",
+      "partOnly": true,
+      "rotationOffsetDeg": 270,
+      "seen": "2026-12-16",
+      "confirmed": "worked-out",
+      "verified": "2026-12-16 steinmetz-jlc-ic-test order preview, U21, U22 at board 0 and 90: orientation measured there; the 270 is worked out from it and has not been uploaded again"
+    },
+    {
+      "lcsc": "C14877",
+      "mpn": "ATMEGA328P-AU",
+      "footprint": "QFP80P900X900X120-32N",
+      "partOnly": true,
+      "rotationOffsetDeg": 270,
+      "seen": "2026-12-16",
+      "confirmed": "worked-out",
+      "verified": "2026-12-16 steinmetz-jlc-ic-test order preview, U23, U24 at board 0 and 90: orientation measured there; the 270 is worked out from it and has not been uploaded again"
+    },
+    {
+      "lcsc": "C20526",
+      "mpn": "MMBT3904",
+      "footprint": "SOT23-3",
+      "partOnly": true,
+      "rotationOffsetDeg": 270,
+      "seen": "2026-12-16",
+      "confirmed": "worked-out",
+      "verified": "2026-12-16 steinmetz-jlc-ic-test order preview, U1, U2 at board 0 and 90: orientation measured there; the 270 is worked out from it and has not been uploaded again"
+    },
+    {
+      "lcsc": "C6186",
+      "mpn": "AMS1117-3.3",
+      "footprint": "SOT-223",
+      "partOnly": true,
+      "rotationOffsetDeg": 270,
+      "seen": "2026-12-16",
+      "confirmed": "worked-out",
+      "verified": "2026-12-16 steinmetz-jlc-ic-test order preview, U7, U8 at board 0 and 90: orientation measured there; the 270 is worked out from it and has not been uploaded again"
+    },
+    {
+      "lcsc": "C2678753",
+      "mpn": "PCA9685PW",
+      "footprint": "TSSOP28",
+      "partOnly": true,
+      "rotationOffsetDeg": 90,
+      "seen": "2026-12-16",
+      "confirmed": "worked-out",
+      "verified": "2026-12-16 steinmetz-jlc-ic-test order preview, U17, U18 at board 0 and 90: orientation measured there; the 90 is worked out from it and has not been uploaded again"
+    },
+    {
+      "lcsc": "C7950",
+      "mpn": "LM358DR2G",
+      "footprint": "IC-SOIC-8",
+      "partOnly": true,
+      "rotationOffsetDeg": 270,
+      "seen": "2026-12-16",
+      "confirmed": "as-shipped",
+      "verified": "2026-12-16 steinmetz-jlc-soic-test order preview, U1, U2 at board 0 and 90: JLC's pin 1 matched the board with this correction applied"
+    },
+    {
+      "lcsc": "C7258",
+      "mpn": "MAX3232CSE+T",
+      "footprint": "IC-SOIC-16",
+      "partOnly": true,
+      "rotationOffsetDeg": 270,
+      "seen": "2026-12-16",
+      "confirmed": "as-shipped",
+      "verified": "2026-12-16 steinmetz-jlc-soic-test order preview, U3, U4 at board 0 and 90: JLC's pin 1 matched the board with this correction applied"
+    },
+    {
+      "lcsc": "C57156",
+      "mpn": "SC16IS752IPW",
+      "footprint": "IC-TSSOP-28",
+      "partOnly": true,
+      "rotationOffsetDeg": 270,
+      "seen": "2026-12-16",
+      "confirmed": "worked-out",
+      "verified": "2026-12-16 steinmetz-jlc-28-test order preview, U3, U4 at board 0 and 90: orientation measured there; the 270 is worked out from it and has not been uploaded again"
+    },
+    {
+      "lcsc": "C8690",
+      "mpn": "FT232RL",
+      "footprint": "IC-SSOP-28",
+      "partOnly": true,
+      "rotationOffsetDeg": 270,
+      "seen": "2026-12-16",
+      "confirmed": "worked-out",
+      "verified": "2026-12-16 steinmetz-jlc-28-test order preview, U5, U6 at board 0 and 90: orientation measured there; the 270 is worked out from it and has not been uploaded again"
+    },
+    {
+      "lcsc": "C506653",
+      "mpn": "MCP23017-E/SS",
+      "footprint": "IC-SSOP-28",
+      "partOnly": true,
+      "rotationOffsetDeg": 270,
+      "seen": "2026-12-16",
+      "confirmed": "worked-out",
+      "verified": "2026-12-16 steinmetz-jlc-28-test order preview, U7, U8 at board 0 and 90: orientation measured there; the 270 is worked out from it and has not been uploaded again"
+    },
+    {
+      "lcsc": "C180425",
+      "mpn": "PCM2900CDBR",
+      "footprint": "IC-SSOP-28",
+      "partOnly": true,
+      "rotationOffsetDeg": 270,
+      "seen": "2026-12-16",
+      "confirmed": "worked-out",
+      "verified": "2026-12-16 steinmetz-jlc-28-test order preview, U9, U10 at board 0 and 90: orientation measured there; the 270 is worked out from it and has not been uploaded again"
+    },
+    {
+      "lcsc": "C2837271",
+      "mpn": "SS34",
+      "footprint": "D-SMA-DO214AC",
+      "partOnly": true,
+      "rotationOffsetDeg": 0,
+      "seen": "2026-12-16",
+      "confirmed": "as-shipped",
+      "verified": "2026-12-16 steinmetz-jlc-diode-test order preview, D1, D2 at board 0 and 90: JLC's orientation matched the board with no correction"
+    },
+    {
+      "lcsc": "C965799",
+      "mpn": "XL-1608SURC-06",
+      "footprint": "LED-0603-CHIP",
+      "partOnly": true,
+      "rotationOffsetDeg": 0,
+      "seen": "2026-12-16",
+      "confirmed": "as-shipped",
+      "verified": "2026-12-16 steinmetz-jlc-diode-test order preview, D3, D4 at board 0 and 90: JLC's orientation matched the board with no correction"
+    },
+    {
+      "lcsc": "C19077439",
+      "mpn": "BZT52C4V7S",
+      "footprint": "D-SOD323",
+      "partOnly": true,
+      "rotationOffsetDeg": 180,
+      "seen": "2026-07-11",
+      "confirmed": "worked-out",
+      "verified": "2026-07-11 comet order preview, D5: JLC's cathode band was on the anode end. Corrected by hand there; the notes do not say the corrected angle was looked at again"
+    },
+    {
+      "lcsc": "C970025",
+      "mpn": "TPSP3010-04UTG",
+      "footprint": "SP3010-04UTG",
+      "partOnly": true,
+      "rotationOffsetDeg": 270,
+      "seen": "2026-07-11",
+      "confirmed": "worked-out",
+      "verified": "2026-07-11 comet order preview, D4: JLC's body was 90 CCW beyond the design. Corrected by hand there; the notes do not say the corrected angle was looked at again"
+    },
+    {
+      "lcsc": "C315567",
+      "footprint": "8-POWERVDFN",
+      "partOnly": true,
+      "rotationOffsetDeg": 270,
+      "seen": "2026-07-11",
+      "confirmed": "worked-out",
+      "verified": "2026-07-11 comet order preview, Q3: JLC's pin-1 dot was at lower-right where the design's is lower-left. Corrected by hand there; the notes do not say the corrected angle was looked at again"
+    },
+    {
+      "footprint": "IC-MSOP-8",
+      "rotationOffsetDeg": 270,
+      "verified": "2026-12-16 steinmetz-jlc-m4-test order preview, uploaded with no correction at board 0 and 90: TMP75AIDGKR C105258 (U1, U2), INA225AIDGKR C485974 (U5, U6). JLC's pin 1 was at lower-left at 0 with the leads crosswise to the pads, where the footprint has pin 1 at upper-left; 0 and 90 agreed. Uploaded again the same day with the 270 applied: right"
+    },
+    {
+      "footprint": "IC-MSOP-10",
+      "rotationOffsetDeg": 270,
+      "verified": "2026-12-16 steinmetz-jlc-m4-test order preview, uploaded with no correction at board 0 and 90: ADS1015IDGSR C193969 (U7, U8). JLC's pin 1 was at lower-left at 0 with the leads crosswise to the pads, where the footprint has pin 1 at upper-left; 0 and 90 agreed. Uploaded again the same day with the 270 applied: right"
+    },
+    {
+      "footprint": "IC-SOIC-14",
+      "rotationOffsetDeg": 270,
+      "verified": "2026-12-16 steinmetz-jlc-m4-test order preview, uploaded with no correction at board 0 and 90: LM324DR C7943 (U11, U12). JLC's pin 1 was at lower-left at 0 with the leads crosswise to the pads, where the footprint has pin 1 at upper-left; 0 and 90 agreed. Uploaded again the same day with the 270 applied: right"
+    },
+    {
+      "footprint": "IC-TSSOP-8",
+      "rotationOffsetDeg": 270,
+      "verified": "2026-12-16 steinmetz-jlc-m4-test order preview, uploaded with no correction at board 0 and 90: CAT25256YI-GT3 C233782 (U13, U14). JLC's pin 1 was at lower-left at 0 with the leads crosswise to the pads, where the footprint has pin 1 at upper-left; 0 and 90 agreed. Uploaded again the same day with the 270 applied: right"
+    },
+    {
+      "lcsc": "C105258",
+      "mpn": "TMP75AIDGKR",
+      "footprint": "IC-MSOP-8",
+      "partOnly": true,
+      "rotationOffsetDeg": 270,
+      "seen": "2026-12-16",
+      "confirmed": "as-shipped",
+      "verified": "2026-12-16 steinmetz-jlc-m4-test order preview, uploaded again with this correction applied, board 0 and 90: JLC showed the part right. Pin 1 rests on JLC's pink dot and the lead fit: no mark on the body could be made out"
+    },
+    {
+      "lcsc": "C485974",
+      "mpn": "INA225AIDGKR",
+      "footprint": "IC-MSOP-8",
+      "partOnly": true,
+      "rotationOffsetDeg": 270,
+      "seen": "2026-12-16",
+      "confirmed": "as-shipped",
+      "verified": "2026-12-16 steinmetz-jlc-m4-test order preview, uploaded again with this correction applied, board 0 and 90: JLC showed the part right"
+    },
+    {
+      "lcsc": "C193969",
+      "mpn": "ADS1015IDGSR",
+      "footprint": "IC-MSOP-10",
+      "partOnly": true,
+      "rotationOffsetDeg": 270,
+      "seen": "2026-12-16",
+      "confirmed": "as-shipped",
+      "verified": "2026-12-16 steinmetz-jlc-m4-test order preview, uploaded again with this correction applied, board 0 and 90: JLC showed the part right. Pin 1 rests on JLC's pink dot and the lead fit: no mark on the body could be made out"
+    },
+    {
+      "lcsc": "C7943",
+      "mpn": "LM324DR",
+      "footprint": "IC-SOIC-14",
+      "partOnly": true,
+      "rotationOffsetDeg": 270,
+      "seen": "2026-12-16",
+      "confirmed": "as-shipped",
+      "verified": "2026-12-16 steinmetz-jlc-m4-test order preview, uploaded again with this correction applied, board 0 and 90: JLC showed the part right, with a faint body mark at pin 1"
+    },
+    {
+      "lcsc": "C233782",
+      "mpn": "CAT25256YI-GT3",
+      "footprint": "IC-TSSOP-8",
+      "partOnly": true,
+      "rotationOffsetDeg": 270,
+      "seen": "2026-12-16",
+      "confirmed": "as-shipped",
+      "verified": "2026-12-16 steinmetz-jlc-m4-test order preview, uploaded again with this correction applied, board 0 and 90: JLC showed the part right"
+    },
+    {
+      "lcsc": "C98455",
+      "mpn": "DS1339U-33+T&R",
+      "footprint": "IC-MSOP-8",
+      "partOnly": true,
+      "rotationOffsetDeg": 270,
+      "seen": "2026-12-16",
+      "confirmed": "as-shipped",
+      "verified": "2026-12-16 steinmetz-jlc-m4-test order preview, uploaded again with this correction applied, board 0 and 90: JLC showed the part right. Pin 1 rests on JLC's pink dot and the lead fit: no mark on the body could be made out"
+    },
+    {
+      "lcsc": "C7432173",
+      "mpn": "MAX13433EIM/TR",
+      "footprint": "IC-SOIC-14",
+      "partOnly": true,
+      "rotationOffsetDeg": 270,
+      "seen": "2026-12-16",
+      "confirmed": "as-shipped",
+      "verified": "2026-12-16 steinmetz-jlc-m4-test order preview, uploaded again with this correction applied, board 0 and 90: JLC showed the part right, with a small body mark at pin 1 (HGSEMI part)"
+    },
+    {
+      "lcsc": "C19077497",
+      "mpn": "SMF5.0A",
+      "footprint": "D-SOD123",
+      "partOnly": true,
+      "rotationOffsetDeg": 180,
+      "seen": "2026-07-11",
+      "confirmed": "worked-out",
+      "verified": "2026-07-11 comet order preview, D1: JLC's cathode band was on the anode end. Corrected by hand there; the notes do not say the corrected angle was looked at again"
+    },
+    {
+      "lcsc": "C5380710",
+      "mpn": "DSS34",
+      "footprint": "D-SOD123",
+      "partOnly": true,
+      "rotationOffsetDeg": 180,
+      "seen": "2026-07-11",
+      "confirmed": "worked-out",
+      "verified": "2026-07-11 comet order preview, D2: JLC's cathode band was on the anode end. Corrected by hand there; the notes do not say the corrected angle was looked at again"
+    },
+    {
+      "lcsc": "C2837271",
+      "mpn": "SS34",
+      "footprint": "DO-214AC(SMA)",
+      "partOnly": true,
+      "rotationOffsetDeg": 180,
+      "seen": "2026-07-11",
+      "confirmed": "worked-out",
+      "verified": "2026-07-11 comet order preview, D3: JLC's cathode band was on the anode end. Corrected by hand there; the notes do not say the corrected angle was looked at again"
+    },
+    {
+      "lcsc": "C19077482",
+      "mpn": "1SMA4744A",
+      "footprint": "DO-214AC(SMA)",
+      "partOnly": true,
+      "rotationOffsetDeg": 180,
+      "seen": "2026-07-11",
+      "confirmed": "worked-out",
+      "verified": "2026-07-11 comet order preview, D6: JLC's cathode band was on the anode end. Corrected by hand there; the notes do not say the corrected angle was looked at again"
     }
   ]
 }

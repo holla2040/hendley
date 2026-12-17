@@ -242,6 +242,11 @@ every part on that footprint. For JLCPCB, **applies to** can limit it to one LCS
 code on that footprint, for a part that JLC holds at a different angle from the
 rest.
 
+JLC can hold two parts on one footprint at different angles, so each run ends with a
+list of the parts nobody has checked in JLC's placement preview yet. It never blocks
+the files. Record a part once you have checked it, in the app or with
+`hendley seen LCSC FOOTPRINT CORRECTION`.
+
 The app's house selector or `--provider` picks the house:
 
 ```text

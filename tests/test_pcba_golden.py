@@ -181,6 +181,28 @@ def test_pcba_for_another_house_ignores_the_jlc_table(tmp_path, monkeypatch, cap
     assert "rotation corrected" not in err
 
 
+def test_pcba_lists_unseen_parts_and_seen_clears_them(tmp_path, monkeypatch, capsys):
+    import hendley.ingestion.fusion.bridge as bridge_mod
+
+    monkeypatch.setattr(bridge_mod, "FusionBridge", FakeBridge)
+    rotations = tmp_path / "rotations.json"
+    rotations.write_text(json.dumps(ROTATIONS))
+    run = ["pcba", "--no-verify", "-o", str(tmp_path / "out"), "--rotations", str(rotations)]
+
+    assert main(run) == 0  # a warning never blocks
+    check = capsys.readouterr().err.split("preview check: ")[1]
+    assert "GUESS" in check and "C19077482" in check and "DO-214AC(SMA)" in check
+    assert "R1" not in check  # a plain chip has no orientation to check
+
+    assert main(["seen", "C19077482", "DO-214AC(SMA)", "90",
+                 "--rotations", str(rotations)]) == 0
+    capsys.readouterr()
+    assert main(run) == 0
+    assert "C19077482" not in capsys.readouterr().err.split("preview check: ")[1]
+    assert (tmp_path / "out" / "cpl.csv").read_bytes() == GOLDEN_CPL.encode()
+    assert main(["seen", "C1", "X", "--rotations", str(rotations)]) == 1  # no angle given
+
+
 def test_jlc_alias_is_pcba(tmp_path, monkeypatch):
     import hendley.ingestion.fusion.bridge as bridge_mod
 

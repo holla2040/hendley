@@ -254,6 +254,12 @@ your mind is one edit away.
   **applies to** narrows it to this LCSC code on this footprint, which wins over
   the footprint's correction (details:
   [CPL rotation corrections](cli.md#cpl-rotation-corrections-one-table-per-house)).
+- **Check in JLCPCB's preview** on the overview lists the parts nobody has seen in
+  the placement preview yet, each a *guess* or *unknown*. It never blocks the export.
+  Open a part and press **Looks right in JLCPCB's preview**, or set the correction and
+  press **I had to turn it**, to record it. Changing the angle later makes the part
+  unseen again. See
+  [Parts nobody has checked yet](cli.md#cpl-rotation-corrections-one-table-per-house).
 - **Export BOM/CPL** in the title bar stays disabled until every row is
   green, then writes `bom.csv` + `cpl.csv` (+ the release snapshot) to the
   server's output directory. In browsers with the File System Access API it

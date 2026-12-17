@@ -116,6 +116,28 @@ def test_part_only_correction_is_separate_from_the_footprints(app):
         app.api_rotation({"lcsc": "C2", "partOnly": True, "rotationOffsetDeg": 90})
 
 
+def test_seen_is_recorded_and_lost_when_the_angle_changes(app):
+    resolution = {"lines": [{"designators": ["D1"], "ref": "C2", "comment": "x"}],
+                  "placements": [{"designator": "D1", "x": 0, "y": 0, "angle": 0,
+                                  "footprint": "D-SOD123"}]}
+
+    def state():
+        return app.api_preview_check({"resolution": resolution})["rows"][0]["state"]
+
+    assert state() == "guess"
+    part = {"footprint": "D-SOD123", "lcsc": "C2"}
+    app.api_seen({**part, "rotationOffsetDeg": 180})
+    assert state() == "seen"
+    app.api_rotation({**part, "partOnly": True, "rotationOffsetDeg": 180})
+    assert state() == "seen"
+    app.api_rotation({**part, "partOnly": True, "rotationOffsetDeg": 90})
+    assert state() == "guess"
+    with pytest.raises(ApiError, match="not supported for PCBWay"):
+        app.api_seen({**part, "provider": "pcbway", "rotationOffsetDeg": 0})
+    with pytest.raises(ApiError, match="integer"):
+        app.api_seen(part)
+
+
 def test_emit_uses_the_selected_house_and_says_so(app, tmp_path):
     resolution = {"design": "d", "lines": [
         {"designators": ["D1"], "comment": "x", "footprint": "D-SOD123",

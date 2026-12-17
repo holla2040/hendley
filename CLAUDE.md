@@ -515,6 +515,10 @@ concrete `providers/*` or `datasources/jlc` — only the base protocols.
   across designs). An entry with `"partOnly": true` + `lcsc` +
   `footprint` wins for that part on that footprint only; without the flag an `lcsc`
   beside a `footprint` is just a record. `rotationOffsetDeg` is positive = CCW (JLC's convention).
+  **A `partOnly` entry with a `seen` date is the record that a PERSON checked that part
+  in the house's preview** (`confirmed`: `as-shipped` | `worked-out`). `hendley pcba`
+  ends with the list of parts not seen (GUESS / UNKNOWN): relay it. Write one only with
+  `hendley seen` (or the app) after the user confirms the part — never by yourself.
   When the user reports hand-rotating a part in JLC's order preview, add an
   entry to `jlcpcb.json` (lcsc, mpn, footprint, offset, verified date/design).
 - `src/hendley/__init__.py` — public API exports (`JLCClient`, `JLCError`,
@@ -823,6 +827,8 @@ part" — jlcsearch is the discovery surface.
   for structured output. These are the *only* two commands that accept `--json`.
 - `ping` — prints a status line. `scr` — **retired, do not run** (see the standing
   rule: Hendley does not modify the circuit).
+- `seen LCSC FOOTPRINT CORRECTION` — records a part checked in the placement preview
+  (offline; edits the house's table). CORRECTION is degrees added, not the final angle.
 - `pcba` — writes `bom.csv` + `cpl.csv` to `--outdir` (default
   `~/tmp/hendley_output/`), progress to stderr, the stock report to stdout;
   exits nonzero on stock blockers (same gate as `stock`). `--no-verify` skips

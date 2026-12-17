@@ -66,6 +66,7 @@ hendley scr swaps.json -o changes.scr
 | `hendley fusion PARTS.json` | Validate and optionally enrich Fusion parts-export data. |
 | `hendley stock PARTS.json` | Check BOM inventory and return nonzero on blocking stock problems. |
 | `hendley pcba` (alias: `hendley jlc`) | Generate the JLCPCB PCBA order files (`bom.csv` + `cpl.csv`) from the live Fusion design, rotation-corrected and stock-checked; exits nonzero on stock blockers. `--provider pcbway` writes PCBWay's files instead, with PCBWay's own rotation table. |
+| `hendley seen LCSC FOOTPRINT CORRECTION` | Record that you checked a part in the house's placement preview; `hendley pcba` lists the ones nobody has. |
 | `hendley mcp` | Run the MCP server on stdio — Claude Code launches it; see [`mcp.md`](mcp.md). |
 | `hendley app` | Start the local web app (the single-page order workbench) on 127.0.0.1 — the primary interface. |
 | `hendley db lookup\|record\|rerank\|remove\|list\|refresh` | The house-parts knowledge base: House Parts with deliberately ranked, audited Part Choices (the AVL). Local SQLite; only `refresh` hits the live API. |
@@ -183,6 +184,36 @@ required. In the app, set **applies to** in the Placement panel. Example:
 `rotationOffsetDeg` (positive = counterclockwise, JLC's convention) to its board
 angle. When a part needs hand-rotating in the preview, add an entry — it never
 needs fixing again.
+
+**Parts nobody has checked yet.** JLC's zero angle goes with the LCSC number, not the
+package: PCA9685PW and SC16IS752IPW share `IC-TSSOP-28` and need 0° and 270°. So a
+footprint's correction is only a guess for a part nobody has looked at. Every
+`hendley pcba` run ends with a `preview check:` list on stderr. It is a warning only:
+it changes neither the files nor the exit code.
+
+| State | Meaning | Angle used |
+|---|---|---|
+| seen | a person checked this LCSC number on this footprint (not listed) | its own recorded correction |
+| `GUESS` | not on record, but another correction applies | that correction |
+| `UNKNOWN` | no correction at all | the board's own angle |
+
+A swapped LCSC number, or the same one on another footprint, is not seen. Plain R, C, L
+and FB parts on a footprint named only for its chip size (`R-0603`) are left out;
+arrays, cans, wound inductors and unfamiliar names are listed.
+
+Once you have checked a part, record it. CORRECTION is the degrees **added** to the
+board angle, counterclockwise, not the final angle in `cpl.csv`:
+
+```bash
+hendley seen C57156 IC-TSSOP-28 270                # the preview was right with +270
+hendley seen C57156 IC-TSSOP-28 270 --worked-out   # seen at another angle; +270 calculated
+hendley seen C57156 IC-TSSOP-28 --remove           # forget it
+```
+
+`--date`, `--mpn` and `--note` fill in the record. It is a `partOnly` entry with a
+`seen` date and `confirmed` (`as-shipped` or `worked-out`); a `partOnly` entry without
+a date is used but still counts as a guess. Hendley never marks a part by itself.
+PCBWay is not supported yet, because the record is kept by LCSC number; its runs say so.
 
 **Redrawn diode and LED footprints need no correction at JLCPCB.** From `holla` library
 version 797 they have the cathode on the left at 0°, which is JLC's convention:

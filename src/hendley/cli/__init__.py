@@ -31,7 +31,7 @@ from .knowledge import (
     cmd_db_rerank,
     cmd_resolve,
 )
-from .manufacturing import cmd_bom, cmd_fusion, cmd_pcba, cmd_stock
+from .manufacturing import cmd_bom, cmd_fusion, cmd_pcba, cmd_seen, cmd_stock
 from .migration import cmd_scr
 
 
@@ -132,6 +132,31 @@ def build_parser() -> argparse.ArgumentParser:
                     help="skip the board readiness warnings (unrouted connections, "
                          "DRC errors, DRC not run)")
     sp.set_defaults(func=cmd_pcba)
+
+    sp = sub.add_parser(
+        "seen",
+        help="Record that a part's orientation was checked in the PCBA house's placement "
+             "preview (hendley pcba lists the ones that were not).",
+    )
+    sp.add_argument("lcsc", help="LCSC number, e.g. C57156.")
+    sp.add_argument("footprint", help="Library footprint name, as hendley pcba prints it.")
+    sp.add_argument("correction", type=int, nargs="?",
+                    help="Degrees to ADD to the board angle, counterclockwise; 0 = none "
+                         "needed. Not the final angle in cpl.csv.")
+    sp.add_argument("--worked-out", action="store_true",
+                    help="The preview was uploaded at another angle and this correction "
+                         "was calculated from it (default: the preview showed the part "
+                         "right with this correction).")
+    sp.add_argument("--date", help="Date it was seen, YYYY-MM-DD (default: today).")
+    sp.add_argument("--mpn", help="Part number, for the record.")
+    sp.add_argument("--note", help="Evidence text (board, designators, what was seen).")
+    sp.add_argument("--remove", action="store_true",
+                    help="Forget this part's entry; the footprint's correction applies again.")
+    sp.add_argument("--provider", choices=("jlcpcb", "pcbway"), default="jlcpcb",
+                    help="PCBA house (default jlcpcb; pcbway is not supported yet).")
+    sp.add_argument("--rotations", help="Rotation table file (default: "
+                                        "data/cpl-rotations/<house>.json).")
+    sp.set_defaults(func=cmd_seen)
 
     sp = sub.add_parser("db", help="House-parts database: Hendley's spec → chosen-part memory.")
     dbsub = sp.add_subparsers(dest="db_action", required=True)
@@ -268,6 +293,7 @@ def main(argv: list[str] | None = None) -> int:
     offline = (
         args.command == "scr"
         or args.command == "bom"
+        or args.command == "seen"
         or args.command == "app"  # live access is constructed lazily per request
         or args.command == "mcp"  # likewise, per tool call
         or (args.command == "db" and getattr(args, "db_action", None) != "refresh")

@@ -20,7 +20,12 @@ from hendley.ingestion.fusion.parts_json import DesignPart
 from hendley.providers.cpl import (
     CPL_FIELDS,
     build_cpl_rows,
+    format_preview_check,
+    forget_seen,
     load_rotation_table,
+    mark_seen,
+    orientation_matters,
+    preview_check,
     rotation_for,
     write_csv,
 )
@@ -308,6 +313,93 @@ def test_part_only_correction_needs_both_keys(tmp_path):
     path.write_text(json.dumps({"corrections": [
         {"lcsc": "C2", "partOnly": True, "rotationOffsetDeg": 90}]}))
     with pytest.raises(ValueError, match="needs both"):
+        load_rotation_table("jlcpcb", path)
+
+
+def test_a_zero_correction_still_writes_an_angle_within_0_to_359():
+    part, _ = _r("U1", "C2")
+    place = Placement("U1", x=1, y=2, angle=-90, footprint="SO08")
+    rows, _ = build_cpl_rows([part], [place], [
+        {"lcsc": "C2", "footprint": "SO08", "partOnly": True, "rotationOffsetDeg": 0}])
+    assert rows[0]["Rotation"] == 270
+
+
+def test_orientation_is_ignored_only_for_plain_chips():
+    for desig, footprint in (("R1", "R-0603"), ("C1", "C-0603"), ("L1", "L-0805"),
+                             ("FB2", "0603"), ("C9", "C0402")):
+        assert not orientation_matters(desig, footprint, "x")
+    for desig, footprint, value in (
+            ("D1", "LED-0603-CHIP", "red"), ("C5", "C-E-5", "47u"), ("R6", "EXB38V", "10k"),
+            ("R7", "0603x4", "330"), ("L2", "L-SMD-7.3X6.6", "10u"), ("U1", "SO08", ""),
+            ("C3", "C-1206", "10u tantalum"), ("RN1", "R-0603", "1k"), ("C4", None, "1u"),
+            ("LED1", "0603", "")):
+        assert orientation_matters(desig, footprint, value), (desig, footprint)
+
+
+def _preview_fixture(tmp_path):
+    path = tmp_path / "jlcpcb.json"
+    path.write_text(json.dumps({"house": "jlcpcb", "corrections": [
+        {"lcsc": "C1", "footprint": "SO08", "rotationOffsetDeg": 270},
+        {"lcsc": "C5", "footprint": "SO08", "partOnly": True, "rotationOffsetDeg": 90}]}))
+    lines = [("U1", "C2", "SO08"), ("U2", "C1", "SO08"), ("U3", "C2", "NEW"),
+             ("U4", "C5", "SO08"), ("R1", "C9", "R-0603"), ("J1", None, "HDR")]
+    resolution = {
+        "lines": [{"designators": [d], "comment": d + "-part", "ref": ref} for d, ref, _ in lines]
+        + [{"designators": ["U9"], "ref": "C2", "dnp": True}],
+        "placements": [{"designator": d, "x": 0, "y": 0, "angle": 0, "footprint": f}
+                       for d, _, f in lines]
+        + [{"designator": "U9", "x": 0, "y": 0, "angle": 0, "footprint": "SO08"}]}
+    return path, resolution
+
+
+def test_preview_check_sorts_seen_guess_unknown(tmp_path):
+    path, resolution = _preview_fixture(tmp_path)
+
+    def states():
+        check = preview_check(resolution, load_rotation_table("jlcpcb", path))
+        return {r["designator"]: (r["state"], r["offset"]) for r in check["rows"]}, check
+
+    got, check = states()
+    # an lcsc beside a footprint is no proof (U2), nor is an undated partOnly (U4)
+    assert got == {"U1": ("guess", 270), "U2": ("guess", 270), "U3": ("unknown", 0),
+                   "U4": ("guess", 90), "J1": ("unknown", 0)}
+    assert check["plain"] == 1
+
+    record, _ = mark_seen("jlcpcb", "c2", "SO08", 0, confirmed="worked-out",
+                          seen="2026-12-16", path=path)
+    assert (record["lcsc"], record["confirmed"]) == ("C2", "worked-out")
+    got, check = states()
+    # seen at its own angle; the same part on another footprint is still not seen
+    assert got["U1"] == ("seen", 0) and got["U3"] == ("unknown", 0)
+    text = format_preview_check(check)
+    assert "4 part(s) not yet seen in JLCPCB's preview" in text
+    assert "U1" not in text and "no LCSC number" in text
+    assert "correction +270°, not checked for this part" in text
+
+    resolution["lines"][0]["ref"] = "C77"  # swapped part: not seen
+    assert states()[0]["U1"] == ("guess", 270)
+    forget_seen("jlcpcb", "C2", "SO08", path=path)
+    with pytest.raises(ValueError, match="no entry for"):
+        forget_seen("jlcpcb", "C2", "SO08", path=path)
+
+
+def test_preview_record_refuses_what_it_cannot_mean(tmp_path):
+    path, resolution = _preview_fixture(tmp_path)
+    before = path.read_bytes()
+    for house, code, footprint, kw in (("pcbway", "C2", "SO08", {}),
+                                       ("jlcpcb", "LM358", "SO08", {}),
+                                       ("jlcpcb", "C2", " ", {}),
+                                       ("jlcpcb", "C2", "SO08", {"seen": "yesterday"}),
+                                       ("jlcpcb", "C2", "SO08", {"confirmed": "maybe"})):
+        with pytest.raises(ValueError):
+            mark_seen(house, code, footprint, 0, path=path, **kw)
+    assert path.read_bytes() == before
+    text = format_preview_check(preview_check(resolution, load_rotation_table(
+        "pcbway", directory=tmp_path)))
+    assert "not supported for PCBWay yet" in text
+    path.write_text(json.dumps({"corrections": [
+        {"footprint": "X", "rotationOffsetDeg": 90, "seen": "2026-12-16"}]}))
+    with pytest.raises(ValueError, match="only a partOnly entry"):
         load_rotation_table("jlcpcb", path)
 
 

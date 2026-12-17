@@ -39,6 +39,9 @@ Endpoints (all JSON):
 - ``GET  /api/rotations?provider=`` — one PCBA house's CPL rotation table
 - ``POST /api/rotation``          — upsert/remove one correction in that house's
   table (``provider``, footprint/LCSC key)
+- ``POST /api/preview-check``     — which placements a person has really seen in the
+  house's placement preview (seen / guess / unknown); a warning, never a gate
+- ``POST /api/seen``              — the engineer confirms one part in that preview
 - ``GET  /api/draft?design=``     — the in-progress order draft for a design
 - ``POST /api/draft``             — save/clear a design's draft (survives reloads)
 """
@@ -1578,6 +1581,10 @@ class HendleyApp:
                 entry["footprint"] = footprint
             if part_only:
                 entry["partOnly"] = True
+                if entry.get("rotationOffsetDeg") != offset:
+                    # a different angle from the one that was seen is not seen
+                    entry.pop("seen", None)
+                    entry.pop("confirmed", None)
             entry["rotationOffsetDeg"] = offset
             from datetime import date
 
@@ -1588,6 +1595,33 @@ class HendleyApp:
             path.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n",
                             encoding="utf-8", newline="")
         return self._table_dict(self._rotation_table(house))
+
+    def api_preview_check(self, body: dict) -> dict:
+        from ..providers.cpl import preview_check
+
+        resolution = body.get("resolution")
+        if not isinstance(resolution, dict):
+            raise ApiError("'resolution' must be a resolution document")
+        return preview_check(
+            resolution, self._rotation_table(body.get("provider") or "jlcpcb"))
+
+    def api_seen(self, body: dict) -> dict:
+        """The engineer saw this part on this footprint in the preview, at this
+        correction. Only their click gets here; nothing marks a part by itself."""
+        from ..providers.cpl import mark_seen
+
+        self._rotations_folder()
+        try:
+            _, table = mark_seen(
+                str(body.get("provider") or "jlcpcb"), str(body.get("lcsc") or ""),
+                str(body.get("footprint") or ""), int(body["rotationOffsetDeg"]),
+                confirmed=str(body.get("confirmed") or "as-shipped"),
+                mpn=body.get("mpn") or None, directory=self.rotations_dir)
+        except (KeyError, TypeError):
+            raise ApiError("'rotationOffsetDeg' must be an integer")
+        except ValueError as exc:
+            raise ApiError(str(exc))
+        return self._table_dict(table)
 
     # -- draft (in-progress order state; survives page reloads) ---------------
 
@@ -1680,6 +1714,8 @@ POST_ROUTES = {
     "/api/approve": "api_approve",
     "/api/emit": "api_emit",
     "/api/rotation": "api_rotation",
+    "/api/preview-check": "api_preview_check",
+    "/api/seen": "api_seen",
     "/api/draft": "api_draft_put",
 }
 

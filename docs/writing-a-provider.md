@@ -124,6 +124,9 @@ class MyAdapter:
   until a correction has been seen in your house's own preview: with no
   `data/cpl-rotations/<house>.json`, the board's own angles go out and the notes
   say so. Never copy or fall back to another house's table.
+- **The preview record is LCSC-keyed today** (`PREVIEW_HOUSES` in `cpl.py`). Add your
+  house there only once entries can be keyed on what it orders by; until then
+  `hendley pcba` says the record is not supported.
 - **Snapshots are not your job.** The emit layers (`hendley bom -o`, the
   app's export) write the immutable Release Snapshot beside a clean emit
   (`hendley.reporting.snapshot`); the adapter neither writes nor suppresses

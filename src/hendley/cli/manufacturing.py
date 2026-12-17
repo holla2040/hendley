@@ -160,6 +160,7 @@ def cmd_pcba(client, args) -> int:
         is_dnp,
         reader_choice,
     )
+    from ..providers.cpl import format_preview_check, load_rotation_table, preview_check
     from ..reporting.stock import STOCK_BLOCKERS, check_stock, format_stock_report
     from ..requirements import requirements_from_design
 
@@ -254,16 +255,42 @@ def cmd_pcba(client, args) -> int:
     print(f"wrote {paths[0]} ({counts[0]} lines) and "
           f"{paths[1]} ({counts[1]} placements)", file=sys.stderr)
 
-    if provider == "pcbway":
-        # no JLC stock check: it says nothing about what PCBWay can source
-        blockers = Adapter().validate(resolution)
-        for check in blockers:
-            print(f"error: {check.check}: {check.message}", file=sys.stderr)
-        print("stock: not checked — PCBWay has no live stock source", file=sys.stderr)
-        return 1 if blockers else 0
-    if args.no_verify:
+    try:
+        if provider == "pcbway":
+            # no JLC stock check: it says nothing about what PCBWay can source
+            blockers = Adapter().validate(resolution)
+            for check in blockers:
+                print(f"error: {check.check}: {check.message}", file=sys.stderr)
+            print("stock: not checked — PCBWay has no live stock source", file=sys.stderr)
+            return 1 if blockers else 0
+        if args.no_verify:
+            return 0
+        rows = check_stock([p for p in parts if not is_dnp(p)], client, min_stock=args.min_stock)
+        print(format_stock_report(rows, min_stock=args.min_stock))
+        # Same gate as `stock`: nonzero exit when a part would block the order.
+        return 1 if any(r["status"] in STOCK_BLOCKERS for r in rows) else 0
+    finally:  # last, whatever the stock check did: the files are already written
+        sys.stdout.flush()
+        table = load_rotation_table(provider, args.rotations)
+        print(format_preview_check(preview_check(resolution, table)), file=sys.stderr)
+
+
+def cmd_seen(client, args) -> int:
+    """Record that a part was checked in the house's placement preview."""
+    from ..providers.cpl import forget_seen, mark_seen
+
+    if args.remove:
+        table = forget_seen(args.provider, args.lcsc, args.footprint, path=args.rotations)
+        print(f"forgotten: {args.lcsc} on {args.footprint} ({table.path})")
         return 0
-    rows = check_stock([p for p in parts if not is_dnp(p)], client, min_stock=args.min_stock)
-    print(format_stock_report(rows, min_stock=args.min_stock))
-    # Same gate as `stock`: nonzero exit when a part would block the order.
-    return 1 if any(r["status"] in STOCK_BLOCKERS for r in rows) else 0
+    if args.correction is None:
+        raise ValueError("CORRECTION is required (degrees added to the board angle, "
+                         "counterclockwise; 0 = none needed)")
+    record, table = mark_seen(
+        args.provider, args.lcsc, args.footprint, args.correction,
+        confirmed="worked-out" if args.worked_out else "as-shipped",
+        seen=args.date, mpn=args.mpn, note=args.note, path=args.rotations)
+    print(f"seen: {record['lcsc']} on {record['footprint']}, correction "
+          f"{record['rotationOffsetDeg']}°, {record['seen']}, {record['confirmed']} "
+          f"({table.path})")
+    return 0

@@ -322,6 +322,7 @@ const S = {
   queue: null,
   overrides: {},       // lineKey -> {code}: order-only pins, draft-persisted
   rotations: null,     // {provider, house, corrections, path} — ONE house's table
+  previewCheck: null,  // which placements were really seen in the house's preview
   avlCache: {},        // spec JSON -> housePart (this session)
   searches: {},        // lineKey -> the engineer's search terms (draft-persisted)
   searchDigests: {},   // lineKey -> visual revision those terms were written for
@@ -534,8 +535,23 @@ async function resolveNow() {
   S.altSort = {key: null, dir: -1};
   S.staged = {};   // committed state changed — staged diffs are stale
   adoptAutoLookups();
+  await loadPreviewCheck();
   render();
   saveDraft();
+}
+
+// recomputed by the server after every resolve and rotation edit; advisory, so
+// a failure leaves the list off rather than breaking the page
+async function loadPreviewCheck() {
+  const p = provider();
+  let c = null;
+  if (S.placements) {
+    try {
+      c = await api("/api/preview-check", {provider: p,
+        resolution: {lines: S.resolution.lines, placements: S.placements}});
+    } catch (e) { c = null; }
+  }
+  if (provider() === p) S.previewCheck = c;
 }
 
 /* A dense R/C value on a chip package needs no judgment, so the app looks it
@@ -821,7 +837,7 @@ function overviewHtml() {
     ? '<span class="per-board">' + (partial ? "≥ " : "") +
       "$" + (total / r.productionQuantity).toFixed(2) + " / board</span>"
     : "";
-  return exportCardHtml() + preflightHtml() +
+  return exportCardHtml() + preflightHtml() + previewCheckHtml() +
     '<h2 class="part-title"><span class="spec">Design Overview</span>' +
     perBoard + '</h2>' +
     '<div class="sect tight"><div class="tablewrap"><table>' +
@@ -843,6 +859,62 @@ function preflightHtml() {
     "<b>Board check</b> <span class=\"dimtd\">from Fusion at the last Refresh " +
     "— warnings only, nothing here blocks the export</span>" +
     w.map(x => '<div class="why">' + esc(x) + "</div>").join("") + "</div>";
+}
+
+/* Parts nobody has checked in the house's placement preview. Warnings only. */
+function previewCheckHtml() {
+  const c = S.previewCheck;
+  if (!c) return "";
+  const head = "<b>Check in " + esc(c.house) + "’s preview</b> ";
+  const open = '<div class="card" id="preview-card">' + head + '<span class="dimtd">';
+  if (!c.supported)
+    return open + "no record is kept for " + esc(c.house) + " yet, so check pin 1 of " +
+      "every part — this never blocks the export</span></div>";
+  const todo = c.rows.filter(r => r.state !== "seen");
+  if (!todo.length) return "";
+  const groups = new Map();
+  for (const r of todo) {
+    const k = JSON.stringify([r.state, r.part, r.code, r.footprint, r.offset]);
+    if (!groups.has(k)) groups.set(k, {...r, all: []});
+    groups.get(k).all.push(r.designator);
+  }
+  return open + todo.length + " part(s) nobody has seen there yet — this never " +
+    "blocks the export</span>" +
+    [...groups.values()].map(r => {
+      const i = S.resolution.lines.findIndex(l => l.designators.includes(r.all[0]));
+      return '<div class="why linkrow"' + (i < 0 ? "" : ' data-line="' + i + '"') + ">" +
+        '<span class="mono">' + esc(r.all.join(" ")) + "</span> " + esc(r.part) +
+        ' <span class="mono">' + esc(r.code || "no LCSC number") + "</span> on " +
+        '<span class="mono">' + esc(r.footprint || "?") + "</span> — " +
+        (r.state === "guess"
+          ? "<b>guess</b>: +" + r.offset + "°, not checked for this part"
+          : "<b>unknown</b>: no correction on record, board angle used") + "</div>";
+    }).join("") + "</div>";
+}
+
+/* the panel's answer to "has anyone looked at this one?", and how to say yes */
+function seenHtml(p) {
+  const c = S.previewCheck;
+  if (!c || !c.supported || c.provider !== provider()) return "";
+  const r = c.rows.find(x => x.designator === p.designator);
+  if (!r) return "";
+  if (r.state === "seen")
+    return '<p class="note">Seen in ' + esc(c.house) + "’s preview on " + esc(r.seen) +
+      (r.confirmed === "worked-out"
+        ? " — this angle was worked out from that, not previewed itself" : "") + ".</p>" +
+      (r.confirmed === "worked-out" ? seenButtons(c, false) : "");
+  return '<p class="note warn">' + (r.state === "guess"
+      ? "Guess: nobody has checked this part on this footprint in " + esc(c.house) +
+        "’s preview."
+      : "Unknown: no correction on record for this part or footprint.") + "</p>" +
+    (r.code ? seenButtons(c, true) : "");
+}
+
+function seenButtons(c, both) {
+  return '<p><button class="btn" data-seen="as-shipped">Looks right in ' + esc(c.house) +
+    "’s preview</button>" + (both
+      ? ' <button class="btn" data-seen="worked-out">I had to turn it — record the ' +
+        "correction above</button>" : "") + "</p>";
 }
 
 function exportCardHtml() {
@@ -1803,7 +1875,8 @@ function placementHtml(i) {
     "</select></span>" +
     (code && p.footprint
       ? '<span><b>applies to</b><select id="rot-scope">' +
-        '<option value=""' + (own ? "" : " selected") + ">every part on this footprint</option>" +
+        '<option value=""' + (own ? "" : " selected") + ">every part on this footprint" +
+        (own && own.seen ? " (forgets that it was seen)" : "") + "</option>" +
         '<option value="1"' + (own ? " selected" : "") + ">only " + esc(code) +
         " on this footprint</option></select></span>"
       : "") +
@@ -1814,7 +1887,7 @@ function placementHtml(i) {
     esc(table.house) + ". " + (table.path
       ? "Other houses have their own tables."
       : esc(table.house) + " has no rotation table yet, so parts ship at the " +
-        "board's own angle. A correction here starts one.") + "</p></div>";
+        "board's own angle. A correction here starts one.") + "</p>" + seenHtml(p) + "</div>";
 }
 
 /* ---- wiring + actions --------------------------------------------------------- */
@@ -1921,6 +1994,10 @@ function wireMain() {
   if (scope) scope.onchange = () =>
     setRotation(parseInt(rot.dataset.line, 10), rot.dataset.footprint, rot.value,
                 rot.dataset.house, {partOnly: true, remove: !scope.value});
+  document.querySelectorAll("#main [data-seen]").forEach(b => {
+    b.onclick = () => markSeen(parseInt(rot.dataset.line, 10), rot.dataset.footprint,
+                               rot.value, rot.dataset.house, b.dataset.seen);
+  });
   const card = $("export-card");
   if (card) card.onclick = () => { S.exportResult = null; render(); };
   const un = document.querySelector("#main details.unconf");
@@ -2387,8 +2464,22 @@ async function setRotation(i, footprint, deg, house, scope) {
       lcsc: (house === "jlcpcb" && l.ref) || undefined,
       mpn: l.mpn || undefined, rotationOffsetDeg: parseInt(deg, 10), ...scope});
     if (provider() === d.provider) S.rotations = d;
+    await loadPreviewCheck();
     render();
     msg("rotation saved — applies to every " + d.house + " export from now on", "ok");
+  });
+}
+
+async function markSeen(i, footprint, deg, house, confirmed) {
+  await run("recording", async () => {
+    const l = S.resolution.lines[i];
+    const d = await api("/api/seen", {
+      provider: house, footprint: footprint, lcsc: l.ref, mpn: l.mpn || undefined,
+      rotationOffsetDeg: parseInt(deg, 10), confirmed: confirmed});
+    if (provider() === d.provider) S.rotations = d;
+    await loadPreviewCheck();
+    render();
+    msg(l.ref + " on " + footprint + " recorded as seen in " + d.house + "’s preview", "ok");
   });
 }
 

@@ -17,17 +17,30 @@ footprint needs a different angle from the rest, an entry with ``"partOnly":
 true`` names that LCSC code AND that footprint, and wins for exactly that pair.
 ``build_cpl_rows`` applies the result: ``rotation = (angle + rotationOffsetDeg) % 360``, positive =
 counterclockwise.
+
+Seen, guess, unknown
+--------------------
+A house's zero angle can differ between two parts on ONE footprint (JLCPCB holds
+PCA9685PW and SC16IS752IPW 90 degrees apart on ``IC-TSSOP-28``), so a footprint's
+correction is only a guess for a part nobody has looked at. A ``partOnly`` entry
+with a ``seen`` date is the record that a person checked that part on that
+footprint in the house's placement preview. ``confirmed`` says how:
+``as-shipped`` = the preview showed this final angle; ``worked-out`` = measured
+from an upload at another angle, and the correction calculated. Only
+:func:`mark_seen` writes a record, and only a person's say-so calls it.
 """
 
 from __future__ import annotations
 
 import csv
 import json
+import re
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 from typing import Callable
 
-from ..ingestion.fusion.live_design import Placement, is_dnp
+from ..ingestion.fusion.live_design import Placement, is_dnp, natural_key
 from ..ingestion.fusion.parts_json import DesignPart
 
 CPL_FIELDS = ("Designator", "Mid X", "Mid Y", "Layer", "Rotation")
@@ -89,6 +102,9 @@ def load_rotation_table(house: str, path: str | Path | None = None,
         if c.get("partOnly") and not (c.get("lcsc") and c.get("footprint")):
             raise ValueError(f"{path}: a partOnly correction needs both 'lcsc' and "
                              f"'footprint': {json.dumps(c, ensure_ascii=False)}")
+        if c.get("seen") and not c.get("partOnly"):
+            raise ValueError(f"{path}: only a partOnly entry can be marked seen: "
+                             f"{json.dumps(c, ensure_ascii=False)}")
     return RotationTable(house, path, corrections)
 
 
@@ -137,6 +153,164 @@ def rotation_for(corrections: list[dict], jlc_code: str | None, footprint: str |
         elif jlc_code and c.get("lcsc") == jlc_code:
             return c
     return None
+
+
+# ---------------------------------------------------------------------------
+# The preview record
+# ---------------------------------------------------------------------------
+
+CONFIRMED = ("as-shipped", "worked-out")
+# the record is kept by LCSC code, which only JLCPCB uses
+PREVIEW_HOUSES = ("jlcpcb",)
+
+_PLAIN_PREFIXES = {"R", "C", "L", "FB"}
+_PLAIN_FOOTPRINT = re.compile(
+    r"(?:R|C|L|FB)?[-_ ]?(?:01005|0201|0402|0603|0805|1206|1210|1812|2010|2512)", re.I)
+_POLARIZED = re.compile(r"tant|elec|polar|alum", re.I)
+
+
+def orientation_matters(designator: str, footprint: str | None, value: str | None) -> bool:
+    """False only for a plain two-terminal chip: an R, C, L or FB designator on a
+    footprint named as nothing but a chip size. Anything else — an array, a
+    can, a wound inductor, an unfamiliar name — counts as mattering."""
+    prefix = re.match(r"[A-Za-z]*", designator or "").group(0).upper()
+    return not (prefix in _PLAIN_PREFIXES
+                and _PLAIN_FOOTPRINT.fullmatch((footprint or "").strip())
+                and not _POLARIZED.search(value or ""))
+
+
+def preview_check(resolution: dict, table: RotationTable) -> dict:
+    """Which placements a person has really seen in this house's preview.
+
+    One row per placement that ships and whose orientation matters: ``seen``
+    (this part on this footprint is on record), ``guess`` (an unrecorded part;
+    some other correction applies) or ``unknown`` (nothing applies, the board's
+    own angle ships). A warning for a person, never a gate.
+    """
+    by_desig = {d: line for line in resolution.get("lines") or []
+                for d in line.get("designators") or []}
+    supported = table.house in PREVIEW_HOUSES
+    rows, plain = [], 0
+    for pl in resolution.get("placements") or []:
+        line = by_desig.get(pl["designator"]) or {}
+        if line.get("dnp") or not pl.get("populate", True):
+            continue
+        part = line.get("comment") or line.get("mpn") or ""
+        if not orientation_matters(pl["designator"], pl.get("footprint"), part):
+            plain += 1
+            continue
+        code = line.get("ref") if supported else None
+        entry = rotation_for(table.corrections, code, pl.get("footprint"))
+        state = ("unknown" if entry is None
+                 else "seen" if entry.get("seen") else "guess")
+        rows.append({
+            "designator": pl["designator"], "part": part, "code": code,
+            "footprint": pl.get("footprint"), "state": state,
+            "offset": entry["rotationOffsetDeg"] if entry else 0,
+            "seen": (entry or {}).get("seen") if state == "seen" else None,
+            "confirmed": (entry or {}).get("confirmed") if state == "seen" else None,
+        })
+    return {"provider": table.house, "house": table.label, "supported": supported,
+            "rows": rows, "plain": plain}
+
+
+def format_preview_check(check: dict) -> str:
+    """The list a person works through in the house's preview."""
+    house, rows = check["house"], check["rows"]
+    if not check["supported"]:
+        return (f"preview check: not supported for {house} yet (the record is kept by "
+                f"LCSC number) — check pin 1 of all {len(rows)} part(s) whose "
+                "orientation matters")
+    tail = f"; {check['plain']} plain R/C/L left out" if check["plain"] else ""
+    groups: dict[tuple, list[str]] = {}
+    for r in rows:
+        if r["state"] != "seen":
+            key = (r["state"], r["part"], r["code"] or "", r["footprint"] or "", r["offset"])
+            groups.setdefault(key, []).append(r["designator"])
+    seen = sum(r["state"] == "seen" for r in rows)
+    if not groups:
+        return (f"preview check: all {seen} part(s) whose orientation matters have been "
+                f"seen in {house}'s preview{tail}")
+    out = [f"preview check: {len(rows) - seen} part(s) not yet seen in {house}'s preview "
+           f"— check pin 1 there ({seen} already seen{tail})"]
+    table = [(state.upper(), ",".join(desigs), part or "?", code or "no LCSC number",
+              footprint or "no footprint",
+              f"correction {offset:+d}°, not checked for this part" if state == "guess"
+              else "no correction on record, board angle used")
+             for (state, part, code, footprint, offset), desigs in sorted(
+                 groups.items(), key=lambda g: (g[0][0], natural_key(g[1][0])))]
+    widths = [max(len(row[i]) for row in table) for i in range(5)]
+    out += ["  " + "  ".join(c.ljust(w) for c, w in zip(row, widths)) + "  " + row[5]
+            for row in table]
+    out.append("once you have checked one: hendley seen LCSC FOOTPRINT CORRECTION")
+    return "\n".join(out)
+
+
+def _edit_table(house: str, path: str | Path | None, directory: str | Path | None,
+                edit: Callable[[list[dict]], None]) -> RotationTable:
+    table = load_rotation_table(house, path, directory)
+    target = table.path
+    if target is None:
+        folder = find_rotations_dir(directory)
+        if folder is None or not folder.is_dir():
+            raise ValueError("data/cpl-rotations not found — run from the repo")
+        target = folder / f"{house}.json"
+    doc = (json.loads(target.read_text(encoding="utf-8")) if table.path
+           else new_table_doc(house))
+    edit(doc.setdefault("corrections", []))
+    target.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n",
+                      encoding="utf-8", newline="")
+    return load_rotation_table(house, target)
+
+
+def mark_seen(house: str, code: str, footprint: str, offset: int, *,
+              confirmed: str = "as-shipped", seen: str | None = None,
+              mpn: str | None = None, note: str | None = None,
+              path: str | Path | None = None,
+              directory: str | Path | None = None) -> tuple[dict, RotationTable]:
+    """Record that a person saw this part on this footprint in the preview."""
+    if house not in PREVIEW_HOUSES:
+        raise ValueError(f"a preview record is not supported for {HOUSES.get(house, house)} "
+                         "yet: it is kept by LCSC number")
+    code, footprint = code.strip().upper(), footprint.strip()
+    if not re.fullmatch(r"C\d+", code) or not footprint:
+        raise ValueError("an LCSC number (C12345) and a footprint are both required")
+    if confirmed not in CONFIRMED:
+        raise ValueError(f"confirmed must be one of {', '.join(CONFIRMED)}")
+    seen = date.fromisoformat(seen).isoformat() if seen else date.today().isoformat()
+    record: dict = {}
+
+    def edit(corrections: list[dict]) -> None:
+        nonlocal record
+        record = next((c for c in corrections if c.get("partOnly")
+                       and c["lcsc"] == code and c["footprint"] == footprint), None)
+        if record is None:
+            record = {"lcsc": code}
+            corrections.append(record)
+        if mpn:
+            record["mpn"] = mpn
+        record.update(footprint=footprint, partOnly=True,
+                      rotationOffsetDeg=int(offset) % 360, seen=seen, confirmed=confirmed,
+                      verified=note or f"{seen} marked as seen in {HOUSES[house]}'s "
+                                       "placement preview")
+
+    table = _edit_table(house, path, directory, edit)
+    return record, table
+
+
+def forget_seen(house: str, code: str, footprint: str, *, path: str | Path | None = None,
+                directory: str | Path | None = None) -> RotationTable:
+    """Drop the part's own entry; the footprint's correction applies again."""
+    code, footprint = code.strip().upper(), footprint.strip()
+
+    def edit(corrections: list[dict]) -> None:
+        keep = [c for c in corrections if not (
+            c.get("partOnly") and c["lcsc"] == code and c["footprint"] == footprint)]
+        if len(keep) == len(corrections):
+            raise ValueError(f"no entry for {code} on {footprint}")
+        corrections[:] = keep
+
+    return _edit_table(house, path, directory, edit)
 
 
 # ---------------------------------------------------------------------------
