@@ -726,7 +726,11 @@
       "footprint": "D2PAK-TO263-5",
       "partOnly": true,
       "rotationOffsetDeg": 270,
-      "verified": "2026-12-16 steinmetz-jlc-power-test-2 order preview, U5, U6, uploaded with this correction applied, board 0 and 90: JLC showed the tab and pin 1 right. C73018 on this footprint needs 90: JLC's two models are 180 apart",
+      "verified": "2026-12-16 steinmetz-jlc-power-test-2 order preview, U5, U6, uploaded with this correction applied, board 0 and 90: JLC showed the tab and pin 1 right. C73018 on this footprint needs 90: JLC's two models are 180 apart. 2026-12-17 steinmetz-jlc-d2pak-test order preview, U1 (library version 893, origin in the middle of the pads): JLC drew it toward the tab; nudged by hand 1.1 mm toward the leads it sat right, hence positionOffsetMm (leads are at -y in the footprint)",
+      "positionOffsetMm": {
+        "x": 0,
+        "y": -1.1
+      },
       "seen": "2026-12-16",
       "confirmed": "as-shipped"
     },
@@ -736,7 +740,11 @@
       "footprint": "D2PAK-TO263-5",
       "partOnly": true,
       "rotationOffsetDeg": 90,
-      "verified": "2026-12-16 steinmetz-jlc-power-test-2 order preview, U7, U8, uploaded with this correction applied, board 0 and 90: JLC showed the tab and pin 1 right. C347421 on this footprint needs 270: JLC's two models are 180 apart",
+      "verified": "2026-12-16 steinmetz-jlc-power-test-2 order preview, U7, U8, uploaded with this correction applied, board 0 and 90: JLC showed the tab and pin 1 right. C347421 on this footprint needs 270: JLC's two models are 180 apart. 2026-12-17 steinmetz-jlc-d2pak-test order preview (library version 893): JLC drew it toward the tab; Craig chose 1.0 mm toward the leads, hence positionOffsetMm (leads are at -y in the footprint)",
+      "positionOffsetMm": {
+        "x": 0,
+        "y": -1.0
+      },
       "seen": "2026-12-16",
       "confirmed": "as-shipped"
     },
@@ -746,7 +754,11 @@
       "footprint": "SOT-89",
       "partOnly": true,
       "rotationOffsetDeg": 270,
-      "verified": "2026-12-16 steinmetz-jlc-power-test-2 order preview, Q5, Q6, uploaded with this correction applied, board 0 and 90: JLC showed the tab and pin 1 right",
+      "verified": "2026-12-16 steinmetz-jlc-power-test-2 order preview, Q5, Q6, uploaded with this correction applied, board 0 and 90: JLC showed the tab and pin 1 right. 2026-12-17 steinmetz-jlc-d2pak-test order preview (library version 893): lead tips 0.74 mm inside the pad ends, tab only 0.10 mm inside its pad, so JLC drew it about 0.32 mm toward the tab; hence positionOffsetMm 0.35 mm toward the leads (leads are at -y in the footprint), which matches the 893 origin move",
+      "positionOffsetMm": {
+        "x": 0,
+        "y": -0.35
+      },
       "seen": "2026-12-16",
       "confirmed": "as-shipped"
     },
